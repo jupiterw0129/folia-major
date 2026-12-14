@@ -12,6 +12,7 @@ vi.mock('@/services/onlinePlayback', () => ({
 vi.mock('@/stores/usePlaybackStore', () => ({
     usePlaybackStore: { getState: () => playbackState },
     setAudioSrc: setAudioSrcMock,
+    setCurrentAudioQuality: vi.fn(),
     setCurrentSong: vi.fn(),
     setPlayQueue: setPlayQueueMock,
 }));

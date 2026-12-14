@@ -8,6 +8,7 @@ import { applyOnlineAudioSourceMetadata, loadOnlineSongLyrics } from '../../../.
 import { askPlayedSong, isSongUnavailable } from '../../../../services/onlineMusic/songAvailability';
 import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resourceKeys';
 import { getPersonalFmSelection, getStationRequestOptions } from '../../../../stores/usePersonalFmModeStore';
+import { isCeruPlaybackRequired } from '../../../../services/onlineMusic/ceru/ceruClient';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { announceExternalPlayback, beginExternalPlayback, isExternalRoute, yieldExternalPlayback } from '../../../../services/onlineMusic/externalPlayback';
 import { getCachedSongCoverUrl, hasCachedSongAudio } from '../../../../services/onlineMusic/resourceCache';
@@ -57,7 +58,7 @@ import { dispatchSearchTrackAction } from '../../search/searchTrackActions';
 import { playbackFade } from '../../../../services/playbackFade';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { setStatusMessage as setStatusMsg, beginStatusLoading, completeStatusLoading, failStatusLoading, cancelStatusLoading, reviseStatusLoading, withStatusLoadingResult } from '../../../../stores/useStatusMessageStore';
-import { setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
+import { setAudioSrc, setCurrentAudioQuality, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDroppedSoFar, providerDropsSoFar, providerPlaysDroppedSoFar, showSong, startOfAskedSong, startPlay, withdrawAsk } from '../currentSong';
 import { personalFmEndingsSoFar } from '../personalFmEndings';
 import { loadOnlineSongAudio } from '../source/songAudioSource';
@@ -919,7 +920,7 @@ export function usePlaybackQueueController({
             prefetched?.audioUrl &&
             prefetched.audioUrl !== 'CACHED_IN_DB'
         );
-        const hasCachedAudioBlob = isExternal || hasImmediatePrefetchedAudio
+        const hasCachedAudioBlob = isExternal || isCeruPlaybackRequired() || hasImmediatePrefetchedAudio
             ? null
             : await hasCachedSongAudio(song);
 
@@ -1024,6 +1025,7 @@ export function usePlaybackQueueController({
         showSong({ ...resolvedSong, onlineLyricsState: onlineLyricsState ?? undefined });
         setCachedCoverUrl(null);
         setAudioSrc(null);
+        setCurrentAudioQuality(null);
         setIsLyricsLoading(true);
 
         // Handed over rather than revoked here: during a blend the song this replaces is still
@@ -1088,6 +1090,7 @@ export function usePlaybackQueueController({
             // every address that is not a blob).
             currentOnlineAudioUrlFetchedAtRef.current = audioResult.audioSrc.startsWith('http') ? audioResult.fetchedAt : null;
             setAudioSrc(audioResult.audioSrc);
+            setCurrentAudioQuality(audioResult.quality ?? null);
         }
 
         try {
@@ -1173,6 +1176,7 @@ export function usePlaybackQueueController({
         playbackAutoSkipCountRef,
         restoreCachedThemeForSong,
         setAudioSrc,
+        setCurrentAudioQuality,
         setCachedCoverUrl,
         setCurrentLineIndex,
         setCurrentSong,

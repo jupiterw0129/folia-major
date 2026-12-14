@@ -16,6 +16,7 @@ import type { AudioQualityPreference, MediaId } from '../types/onlineMusic';
 import { getPlaybackSongKey, getPlaybackSourceRef, resolveNavidromePlaybackCarrier } from '../utils/appPlaybackGuards';
 import { nextTransitionSong, queueIndexOf } from '../utils/playbackNeighbors';
 import { omni } from './onlineMusic/omni';
+import { isCeruPlaybackRequired } from './onlineMusic/ceru/ceruClient';
 import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { getSongCacheWithLegacyMigration, hasCachedSongAudio } from './onlineMusic/resourceCache';
 import { toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
@@ -136,6 +137,7 @@ export interface PrefetchedSongData {
     songId: MediaId;
     audioUrl: string | null;
     audioUrlFetchedAt: number;
+    resolvedAudioQuality?: AudioQualityPreference;
     audioUrlQuality: string | null; // Track which quality the URL was fetched for
     replayGain?: ReplayGainInfo;
     lyrics: LyricData | null;
@@ -204,6 +206,11 @@ export const getPrefetchedData = (song: SongResult, requiredQuality?: AudioQuali
     const songId = song.id;
     const cached = prefetchCache.get(songKey);
     if (!cached) return null;
+    if (isCeruPlaybackRequired() && getPlaybackSourceRef(song).kind === 'online') {
+        // Automix also reads prefetch entries directly; let it see lyrics/cover but never old audio.
+        const entry = touchPrefetchCacheEntry(songKey, cached);
+        return { ...entry, audioUrl: null, audioUrlQuality: null, replayGain: undefined, resolvedAudioQuality: undefined };
+    }
 
     if (cached.audioUrl && cached.audioUrl !== 'CACHED_IN_DB') {
         cached.audioUrl = toSafePlaybackUrl(cached.audioUrl) ?? null;
@@ -240,6 +247,7 @@ export const getPrefetchedData = (song: SongResult, requiredQuality?: AudioQuali
 
 /** 预取到的音源：'CACHED_IN_DB' 表示媒体缓存里已有这首歌，否则是 provider 给的地址与它附带的 ReplayGain。 */
 export interface PrefetchedAudioUrl {
+    quality?: AudioQualityPreference;
     audioUrl: string;
     replayGain?: ReplayGainInfo;
 }
@@ -257,6 +265,7 @@ export const resolvePrefetchAudioUrl = async (
 ): Promise<PrefetchedAudioUrl | null> => {
     const sourceRef = getPlaybackSourceRef(song);
     const providerId = sourceRef.kind === 'online' ? sourceRef.providerId : undefined;
+    if (providerId && isCeruPlaybackRequired()) return null;
     // The provider's own player fetches what it plays; there is no URL for this app to prefetch.
     if (omni.canPlayExternally(song)) return null;
     try {
@@ -275,12 +284,12 @@ export const resolvePrefetchAudioUrl = async (
             return null;
         }
 
-        const audioSource = await omni.getAudioSource(song, audioQuality);
+        const audioSource = await omni.getAudioSource(song, audioQuality, 'prefetch');
         if (signal.aborted) return null;
         const url = toPlayableAudioUrl(audioSource?.url);
         if (!url) return null;
         console.log(`[Prefetch] Got audio URL for: ${song.name} (quality: ${audioQuality})`);
-        return { audioUrl: url, replayGain: audioSource?.replayGain };
+        return { audioUrl: url, replayGain: audioSource?.replayGain, ...(audioSource?.quality ? { quality: audioSource.quality } : {}) };
     } catch (e) {
         console.warn(`[Prefetch] Failed to get audio URL for ${song.name}:`, e);
         // 只有平台要求稍后再试、或它的服务出了错才登记冷却；别的失败在这里什么都不留。
@@ -321,14 +330,16 @@ const prefetchSong = async (
     const songKey = getPrefetchSongKey(song);
 
     // Check if already prefetched with valid URL
-    const existing = prefetchCache.get(songKey);
+    const usesPrivateSource = isCeruPlaybackRequired();
+    const existing = getPrefetchedData(song);
     if (existing?.audioUrl && existing.audioUrl !== 'CACHED_IN_DB') {
         existing.audioUrl = toSafePlaybackUrl(existing.audioUrl) ?? null;
     }
   const currentSettingsLyricSettings = useLyricSettingsStore.getState();
     const lyricPreferenceMatches = !currentSettingsLyricSettings.autoUseBestLyric
         || existing?.lyricPreferenceSource === currentSettingsLyricSettings.preferredAlternativeLyricSource;
-    if (existing && lyricPreferenceMatches && existing.audioUrl && isUrlValid(existing.audioUrlFetchedAt) && (existing.lyrics || existing.lyricRaw?.isPureMusic)) {
+    const readyAudio = Boolean(existing?.audioUrl && isUrlValid(existing.audioUrlFetchedAt));
+    if (existing && lyricPreferenceMatches && (usesPrivateSource || readyAudio) && (existing.lyrics || existing.lyricRaw?.isPureMusic)) {
         console.log(`[Prefetch] Already cached: ${song.name}`);
         touchPrefetchCacheEntry(songKey, existing);
         analyseForAutomix(song, existing.audioUrl);
@@ -343,6 +354,7 @@ const prefetchSong = async (
         audioUrl: existing?.audioUrl && existing.audioUrlQuality === audioQuality && isUrlValid(existing.audioUrlFetchedAt) ? existing.audioUrl : null,
         audioUrlFetchedAt: existing?.audioUrlFetchedAt || 0,
         audioUrlQuality: existing?.audioUrlQuality || null,
+        resolvedAudioQuality: existing?.resolvedAudioQuality,
         replayGain: existing?.replayGain ?? song.replayGain,
         lyrics: existing?.lyrics || null,
         lyricRaw: existing?.lyricRaw || null,
@@ -351,10 +363,11 @@ const prefetchSong = async (
     };
 
     // Prefetch audio URL (if not cached or expired)
-    if (!data.audioUrl) {
+    if (!usesPrivateSource && !data.audioUrl) {
         const resolved = await resolvePrefetchAudioUrl(song, audioQuality, signal);
         if (resolved) {
             data.audioUrl = resolved.audioUrl;
+            data.resolvedAudioQuality = resolved.quality;
             data.audioUrlFetchedAt = Date.now();
             if (resolved.audioUrl !== 'CACHED_IN_DB') {
                 data.audioUrlQuality = audioQuality;
@@ -522,6 +535,7 @@ export const updatePrefetchedAudioUrl = (
     audioUrl: string,
     audioQuality: string,
     replayGain?: ReplayGainInfo,
+    resolvedAudioQuality?: AudioQualityPreference,
 ): void => {
     const songKey = getPrefetchSongKey(song);
     const existing = prefetchCache.get(songKey);
@@ -532,6 +546,7 @@ export const updatePrefetchedAudioUrl = (
         audioUrl,
         audioUrlFetchedAt: Date.now(),
         audioUrlQuality: audioQuality,
+        resolvedAudioQuality,
         replayGain: replayGain
             ? { ...song.replayGain, ...existing?.replayGain, ...replayGain }
             : existing?.replayGain ?? song.replayGain,

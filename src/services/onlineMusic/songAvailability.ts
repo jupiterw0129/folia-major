@@ -1,5 +1,6 @@
 import type { SongResult, UnifiedSong } from '../../types';
 import type { ProviderSongAvailability, ProviderSongReplacement } from '../../types/onlineMusic';
+import { isCeruPlaybackRequired } from './ceru/ceruClient';
 import { getOnlineMusicProviderForSong } from './providerRegistry';
 import { getPlaybackSourceRef } from '../../utils/appPlaybackGuards';
 
@@ -11,6 +12,8 @@ const UNKNOWN: ProviderSongAvailability = { state: 'unknown' };
 // Resolves provider-owned availability without exposing provider-specific fields to UI code.
 export const getSongAvailability = (song: SongResult): ProviderSongAvailability => {
     if (getPlaybackSourceRef(song).kind !== 'online') return PLAYABLE;
+    // Platform playback restrictions say nothing about a private resolver's copy.
+    if (isCeruPlaybackRequired()) return UNKNOWN;
 
     const provider = getOnlineMusicProviderForSong(song);
     return provider?.playback?.getAvailability?.(song) || UNKNOWN;
@@ -47,7 +50,7 @@ export const getSongReplacement = async (
  * a wait where its platform has no such song, and where the platform could not be asked.
  */
 export const askPlayedSong = (song: SongResult): Promise<UnifiedSong | null> | null => {
-    if (getPlaybackSourceRef(song).kind !== 'online') return null;
+    if (isCeruPlaybackRequired() || getPlaybackSourceRef(song).kind !== 'online') return null;
     const playback = getOnlineMusicProviderForSong(song)?.playback;
     return playback?.getPlayedSong ? playback.getPlayedSong(song).catch(() => null) : null;
 };

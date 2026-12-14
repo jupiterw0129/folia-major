@@ -38,3 +38,20 @@ export const removeStoredKey = (key: string) => {
         localStorage.removeItem(key);
     }
 };
+
+export const getStoredValue = (key: string): string | null => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(key);
+};
+
+export const getStoredKeys = (): string[] => {
+    if (typeof window === 'undefined') return [];
+    const keys: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key !== null) keys.push(key);
+    }
+    return keys;
+};
+
+export const LEGACY_PLAYER_LAYOUT_STORAGE_KEY = 'folia_legacy_player_layout';

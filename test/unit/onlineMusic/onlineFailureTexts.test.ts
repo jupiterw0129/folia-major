@@ -47,6 +47,18 @@ describe('the texts of the cases', () => {
         expect(missing).toEqual([]);
     });
 
+    it('distinguishes Ceru authorization and rate limits from platform login and rate limits', () => {
+        expect(onlineFailureMessage(failure({ case: 'private-source-auth-needed', signedOut: true, audioSource: 'ceru' }), zhT))
+            .toEqual({ title: '个人音源需要授权', note: '请点击右上角的钥匙，输入个人访问口令。' });
+        expect(onlineFailureMessage(failure({ case: 'retry-later', retryAfterMs: 60000, audioSource: 'ceru' }), zhT).title)
+            .toBe('个人音源请求过于频繁，请在 60 秒后重试');
+    });
+
+    it('shows a translated countdown for rate limits even when a platform is named', () => {
+        const limited = failure({ case: 'retry-later', retryAfterMs: 60000 });
+        expect(onlineFailureMessage(limited, zhT).title).toBe('请求过于频繁，请在 60 秒后重试');
+    });
+
     it('fills in the platform\'s name, and says 已下架 for no case', () => {
         const label = omni.getProviderLabel('netease');
         expect(onlineFailureMessage(failure({ case: 'unreachable' }), zhT)).toEqual({ title: `无法连接${label}`, note: '请检查网络' });
@@ -76,6 +88,19 @@ describe('the texts of the cases', () => {
         expect(onlineFailureMessage(failure({}), keys)).toEqual({ title: 'status.playbackFailed', note: 'failure.noteUnknown' });
         expect(onlineFailureMessage(failure({}, 'collection'), keys)).toEqual({ title: 'playlist.loadFailedPlain', note: 'failure.noteUnknown' });
     });
+});
+
+it.each([
+    ['upstream-server', '音源服务暂时异常'],
+    ['upstream-response', '音源返回了无法使用的响应'],
+    ['upstream-request', '网站暂时连不上音源服务'],
+    ['upstream-auth', '音源服务拒绝连接'],
+    [undefined, '个人音源暂时无法解析'],
+])('explains private source gateway failure %s without blaming the browser network', (code, title) => {
+    const message = onlineFailureMessage(failure({ audioSource: 'ceru', code, httpStatus: 502 }), zhT);
+    expect(message.title).toBe(title);
+    expect(message.note).toBe(code === 'upstream-auth' ? '请检查服务器配置的音源密钥，不是网页访问口令。' : '请稍后重试');
+    expect(message.quote?.text).toBe(code ? `HTTP 502 · ${code}` : 'HTTP 502');
 });
 
 describe('the quote', () => {

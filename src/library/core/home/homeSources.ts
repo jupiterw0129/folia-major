@@ -76,6 +76,12 @@ export const resolveHomeOnlineSource = ({
     };
 };
 
+/** Public exploration is independent of the platform account; personal tabs still use accountView. */
+export const canShowHomeExplore = (source: LibraryHomeOnlineSource): boolean => (
+    source.canUseExplore && (source.accountView === 'authenticated'
+        || (source.accountView === 'guest' && source.provider?.canBrowseAnonymously === true))
+);
+
 /** 某个在线页签为什么不可用（可用时为 undefined）。 */
 export const resolveOnlineTabUnavailableReason = (
     source: Pick<LibraryHomeOnlineSource, 'providerLabel' | 'canUsePlaylists' | 'canUseAlbums' | 'canUseRadio' | 'canUseExplore'>,

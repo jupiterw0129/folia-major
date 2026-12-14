@@ -16,6 +16,8 @@ const TEXTS: Record<OnlineFailureCaseId, { title?: string; bare?: string; note?:
     'local-service-stopped': { title: 'failure.localServiceStopped', note: 'failure.noteRestartApp' },
     // 标题自己就说了该做什么；不知道是哪个平台时标题只剩「播放失败」，才要这一句。
     'retry-later': { title: 'failure.retryLater', bareNote: 'failure.noteRetryLater' },
+    'private-source-auth-needed': { title: 'privateSource.authorizationNeeded', note: 'privateSource.noteAuthorize' },
+    'private-source-unsupported': { title: 'privateSource.unsupported' },
     'sign-in-needed': { title: 'failure.signInNeeded', bare: 'status.loginExpired', note: 'failure.noteSignIn' },
     // 「该做什么」那句说的是现在唯一点这种名的那个平台的账号；再有平台点它，要给它自己的一句。
     'account-refused': { title: 'failure.accountRefused', note: 'failure.noteAccountRefused' },
@@ -39,9 +41,6 @@ const NAMES_PROVIDER = new Set<OnlineFailureCaseId>(['unreachable', 'local-servi
 
 // 发出请求时没有登录的账号：说登录后才能播放，不说登录已失效，也不说「重新」登录。
 const SIGNED_OUT = { title: 'failure.signInRequired', bare: 'status.songLoginRequired' };
-
-// 平台要求等多久而知道是几秒时说出秒数。
-const WAIT_TITLE = { title: 'failure.retryLaterIn', bare: 'status.songRateLimited' };
 
 // 平台透出来的「可能」的原因，说在该做什么那一行。
 const LIKELY_NOTES = {
@@ -72,22 +71,33 @@ export const onlineFailureQuote = (shown: OnlineFailure): { text: string; code?:
 
 /** 一次失败给用的人看的标题、该做什么和引的话，都已经翻好。 */
 export const onlineFailureMessage = (shown: OnlineFailure, t: Translate): { title: string; note?: string; quote?: { text: string; code?: string } } => {
-    const { signedOut, retryAfterMs, likelyCause } = shown.facts;
+    const { signedOut, retryAfterMs, likelyCause, audioSource } = shown.facts;
     const signInFirst = shown.case === 'sign-in-needed' && signedOut === true;
     const seconds = shown.case === 'retry-later' && retryAfterMs !== undefined && retryAfterMs > 0
         ? Math.max(1, Math.ceil(retryAfterMs / 1000))
         : undefined;
-    const texts = signInFirst
-        ? SIGNED_OUT
-        : seconds !== undefined ? WAIT_TITLE : TEXTS[shown.case];
+    const texts = signInFirst ? SIGNED_OUT : TEXTS[shown.case];
     const failed = shown.operation === 'collection' ? 'playlist.loadFailedPlain' : 'status.playbackFailed';
-    const provider = shown.providerId ? omni.getProviderLabel(shown.providerId) : undefined;
-    const values = seconds === undefined ? undefined : { seconds };
-    const title = !texts.title
-        ? t(failed)
-        : !NAMES_PROVIDER.has(shown.case)
-            ? t(texts.title)
-            : provider ? t(texts.title, { ...values, provider }) : texts.bare ? t(texts.bare, values) : t(failed);
+    const provider = audioSource === 'ceru' ? t('privateSource.title')
+        : shown.providerId ? omni.getProviderLabel(shown.providerId) : undefined;
+    const title = seconds !== undefined
+        ? t(audioSource === 'ceru' ? 'privateSource.rateLimited' : 'status.songRateLimited', { seconds })
+        : !texts.title ? t(failed)
+            : !NAMES_PROVIDER.has(shown.case) ? t(texts.title)
+                : provider ? t(texts.title, { provider }) : texts.bare ? t(texts.bare) : t(failed);
+    if (audioSource === 'ceru' && shown.operation === 'audio' && shown.case === 'unreachable' && (shown.facts.httpStatus ?? 0) >= 500) {
+        const code = shown.facts.code;
+        const detail = code === 'upstream-auth' ? 'upstreamAuth'
+            : code === 'upstream-server' ? 'upstreamServer'
+                : code === 'upstream-request' || code === 'timeout' ? 'upstreamRequest'
+                    : code === 'upstream-response' || code === 'invalid-audio-url' || code === 'upstream-redirect' ? 'upstreamResponse'
+                        : 'gatewayError';
+        return {
+            title: t(`privateSource.${detail}`),
+            note: t(code === 'upstream-auth' ? 'privateSource.noteCheckSourceKey' : 'failure.noteRetryLater'),
+            quote: { text: `HTTP ${shown.facts.httpStatus}${code ? ` · ${code}` : ''}` },
+        };
+    }
     const quote = onlineFailureQuote(shown);
     const own = TEXTS[shown.case];
     const note = likelyCause

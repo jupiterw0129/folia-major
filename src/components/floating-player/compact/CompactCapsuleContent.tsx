@@ -9,6 +9,7 @@ import PlayerControlSlotButton from '../PlayerControlSlotButton';
 import CapsuleQuickActions from '../CapsuleQuickActions';
 import { HifiProgressRow } from '../../hifi/HifiBadge';
 import { useIsHifiRoute } from '../../hifi/useHifiSignalPath';
+import { AudioQualityBadge } from '../AudioQualityBadge';
 import type { PlayerControlSlotActionId, PlayerControlSlotContext } from '../playerControlSlotActions';
 import type { TrackNavigation } from '../../FloatingPlayerControls';
 import type { WallLocateAction } from '../../../stores/useBottomDockStore';
@@ -184,7 +185,10 @@ const CompactCapsuleContent: React.FC<CompactCapsuleContentProps> = ({
         : null;
     const progressRow = isHifiRoute
         ? <HifiProgressRow className="w-full" isDaylight={isDaylight} disabled={controlsDisabled}>{progressBar('full', false)}</HifiProgressRow>
-        : progressBar('full', false);
+        : <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">{progressBar('full', false)}</div>
+            <AudioQualityBadge />
+        </div>;
 
     return (
         <CompactExpandedView

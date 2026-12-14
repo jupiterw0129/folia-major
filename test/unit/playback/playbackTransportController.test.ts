@@ -29,12 +29,14 @@ vi.mock('react-i18next', async importOriginal => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 beforeEach(() => {
-    usePlaybackStore.setState({ activePlaybackContext: 'main', audioSrc: 'fixture.mp3', playerState: PlayerState.PAUSED, playbackRoute: 'web' });
+    usePlaybackStore.setState({ currentSong: null, activePlaybackContext: 'main', audioSrc: 'fixture.mp3', playerState: PlayerState.PAUSED, playbackRoute: 'web' });
     useStatusMessageStore.setState({ message: null });
 });
 afterEach(() => {
     act(() => root?.unmount());
     root = null;
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
 });
 function deferred() {
     let resolve!: () => void;
@@ -67,6 +69,23 @@ function mount({ contextResume, audioPlay, refreshSource = false }: {
     act(() => root!.render(React.createElement(Probe)));
     return { audio, recover, params, actions: () => actions };
 }
+describe('private source resume', () => {
+    it('checks browser authorization before playing a previously loaded URL', async () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        const fetch = vi.fn().mockResolvedValue(Response.json({ configured: true, authenticated: false, providers: ['qq'] }));
+        vi.stubGlobal('fetch', fetch);
+        usePlaybackStore.setState({ currentSong: {
+            id: '1', name: 'Track', artists: [], album: { id: '', name: '' }, durationMs: 1000,
+            sourceRef: { kind: 'online', providerId: 'qq', mediaId: 'songMid' },
+        } });
+        const host = mount();
+        await act(async () => { await host.actions().resumePlayback(); });
+        expect(fetch).toHaveBeenCalledWith('/api/ceru/session', expect.anything());
+        expect(host.audio.play).not.toHaveBeenCalled();
+        expect(useStatusMessageStore.getState().message).toMatchObject({ text: 'privateSource.authorizationNeeded' });
+    });
+});
+
 describe('transport pause during pending resume', () => {
     it('does not start audio when a pause interrupts AudioContext.resume', async () => {
         const context = deferred();

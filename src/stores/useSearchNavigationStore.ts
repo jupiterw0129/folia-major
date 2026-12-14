@@ -39,6 +39,7 @@ type SearchExecutionResult = {
 };
 
 type SearchCacheEntry = {
+    error?: string;
     results: UnifiedSong[];
     collections: OmniCollection[];
     offset: number;
@@ -328,7 +329,7 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
             offset: cached?.offset ?? 0,
             hasMore: cached?.hasMore ?? false,
             scrollTop: cached?.scrollTop ?? 0,
-            searchError: null,
+            searchError: cached?.error ?? null,
             isSearching: false,
             isLoadingMore: false,
             isSearchOpen: true,
@@ -429,6 +430,14 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
                 isSearching: false,
                 scrollTop: 0,
                 searchError: error instanceof Error ? error.message : 'search_failed',
+                // Navigation restores this query immediately after submission, including its failure state.
+                searchCache: {
+                    ...get().searchCache,
+                    [getSearchCacheKey(trimmedQuery, sourceTab, searchKind)]: {
+                        results: [], collections: [], total: null, hasMore: false, offset: 0, scrollTop: 0,
+                        error: error instanceof Error ? error.message : 'search_failed',
+                    },
+                },
             });
             return true;
         }

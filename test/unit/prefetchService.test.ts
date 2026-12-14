@@ -6,12 +6,14 @@ import { clearPrefetchRuntime, getPrefetchWindowKey, getPrefetchedData, resolveP
 // test/unit/prefetchService.test.ts
 
 const mocks = vi.hoisted(() => ({
+    privatePlayback: vi.fn(() => false),
     getAudioSource: vi.fn(),
     hasCachedSongAudio: vi.fn(),
     onlineRequestCooldown: vi.fn(),
     noteOnlineRequestCooldown: vi.fn(),
 }));
 
+vi.mock('@/services/onlineMusic/ceru/ceruClient', () => ({ isCeruPlaybackRequired: mocks.privatePlayback }));
 vi.mock('@/services/onlineMusic/omni', () => ({
     omni: {
         getAudioSource: (...args: unknown[]) => mocks.getAudioSource(...args),
@@ -41,6 +43,18 @@ const song: SongResult = {
 
 describe('prefetched online ReplayGain metadata', () => {
     beforeEach(() => clearPrefetchRuntime());
+
+    it('neither warms cached platform audio nor resolves private audio during prefetch', async () => {
+        vi.clearAllMocks();
+        updatePrefetchedAudioUrl(song, 'https://audio.test/preview.mp3', 'high');
+        mocks.privatePlayback.mockReturnValue(true);
+        try {
+            expect(getPrefetchedData(song, 'high')).toMatchObject({ audioUrl: null });
+            await expect(resolvePrefetchAudioUrl(song, 'high', new AbortController().signal)).resolves.toBeNull();
+            expect(mocks.hasCachedSongAudio).not.toHaveBeenCalled();
+            expect(mocks.getAudioSource).not.toHaveBeenCalled();
+        } finally { mocks.privatePlayback.mockReturnValue(false); }
+    });
 
     it('keeps ReplayGain alongside a prefetched URL', () => {
         updatePrefetchedAudioUrl(song, 'https://audio.test/song.flac', 'high', {
@@ -146,8 +160,9 @@ describe('resolvePrefetchAudioUrl', () => {
         await expect(resolvePrefetchAudioUrl(song, 'high', signal())).resolves.toEqual({
             audioUrl: 'https://audio.test/song.flac',
             replayGain: { trackGain: -6 },
+            quality: 'high',
         });
-        expect(mocks.getAudioSource).toHaveBeenCalledWith(song, 'high');
+        expect(mocks.getAudioSource).toHaveBeenCalledWith(song, 'high', 'prefetch');
     });
 
     it('answers the media-cache sentinel without asking the provider', async () => {

@@ -152,6 +152,8 @@ npx wrangler deploy
 
 Wrangler 会要求你输入 Secret。不要把密钥直接写在命令参数里。
 
+个人 Ceru 站点（含下方启用扫码后重新部署）应改用 `npm run deploy:cloudflare`；其他系统请在构建前同时设置 `VITE_CERU_ONLY=true`。
+
 部署后打开：
 
 ```text

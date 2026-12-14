@@ -7,6 +7,8 @@ import { useAppViewStore } from '../../stores/useAppViewStore';
 import { usePonderStore } from '../../stores/usePonderStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { openCurrentPagePonder } from '../../services/ponder/pagePonderTarget';
+import { isCeruPlaybackRequired } from '../../services/onlineMusic/ceru/ceruClient';
+import { omni } from '../../services/onlineMusic/omni';
 import type { Theme } from '../../types';
 import { ponderMotionTokens } from './ponderMotion';
 import { ponderLayerTokens, ponderWindowTokens } from './ponderTheme';
@@ -43,7 +45,24 @@ const PagePonderTouchButton: React.FC<PagePonderTouchButtonProps> = ({ theme, is
     const hasSession = usePonderStore(state => state.session !== null);
     const isOnboardingOpen = useSettingsModalStore(state => state.isUserGuideModalOpen);
     const showTouchButton = usePonderStore(state => state.showPonderTouchButton);
+    const [sourceConfigured, setSourceConfigured] = useState(false);
+    const hasPersonalControls = sourceConfigured || isCeruPlaybackRequired()
+        || new URLSearchParams(window.location.search).get('from') === 'leleo-home';
+    const hotspotRight = hasPersonalControls ? 64 : 0;
     const view = useAppViewStore(state => state.view);
+
+    useEffect(() => {
+        if (!isCoarsePointer) return undefined;
+        let active = true;
+        const refresh = () => {
+            void omni.getPrivateSourceSession().then(session => {
+                if (active) setSourceConfigured(session.configured);
+            });
+        };
+        const unsubscribe = omni.subscribePrivateSourceSession(refresh);
+        refresh();
+        return () => { active = false; unsubscribe(); };
+    }, [isCoarsePointer]);
 
     const [isRevealed, setIsRevealed] = useState(true);
     const hideTimerRef = useRef<number | null>(null);
@@ -97,7 +116,8 @@ const PagePonderTouchButton: React.FC<PagePonderTouchButtonProps> = ({ theme, is
             }
 
             const inHotspot = event.clientY <= HOTSPOT_SIZE_PX
-                && event.clientX >= window.innerWidth - HOTSPOT_SIZE_PX;
+                && event.clientX >= window.innerWidth - hotspotRight - HOTSPOT_SIZE_PX
+                && event.clientX <= window.innerWidth - hotspotRight;
             if (!inHotspot) {
                 // 手指落在别处，上一面没用掉的旗就作废 —— 免得它留到下一次真正的点击上。
                 suppressNextClickRef.current = false;
@@ -111,7 +131,7 @@ const PagePonderTouchButton: React.FC<PagePonderTouchButtonProps> = ({ theme, is
 
         window.addEventListener('pointerdown', handlePointerDown, { passive: true, capture: true });
         return () => window.removeEventListener('pointerdown', handlePointerDown, { capture: true });
-    }, [isCoarsePointer, reveal, showTouchButton]);
+    }, [hotspotRight, isCoarsePointer, reveal, showTouchButton]);
 
     if (!isCoarsePointer || !showTouchButton || hasSession || isOnboardingOpen) {
         return null;
@@ -132,7 +152,7 @@ const PagePonderTouchButton: React.FC<PagePonderTouchButtonProps> = ({ theme, is
             aria-label={t('ponder.openPage')}
             // 收起来之后不可点：留着可点的话，右上角会变成一块看不见却能按的地方。
             // 出来时淡入、从略小长到位；关了微动效就只淡入淡出。
-            className={`fixed right-5 top-5 z-[190] h-12 w-12 rounded-full transition-[opacity,transform] active:scale-95 ${
+            className={`fixed ${hasPersonalControls ? 'right-20' : 'right-5'} top-5 z-[190] h-12 w-12 rounded-full transition-[opacity,transform] active:scale-95 ${
                 isRevealed ? 'pd-t-enter opacity-100' : `pd-t-base pointer-events-none opacity-0 ${calm ? '' : 'scale-[0.94]'}`
             }`}
             style={{ ...ponderLayerTokens(isDaylight, theme), ...ponderMotionTokens(calm) }}

@@ -20,7 +20,7 @@ export const onlineFailureToast = (
         text: title,
         ...(note ? { note } : {}),
         ...(quote ? { quote } : {}),
-        ...(shown.providerId ? { providerId: shown.providerId } : {}),
+        ...(shown.providerId && shown.facts.audioSource !== 'ceru' ? { providerId: shown.providerId } : {}),
         durationMs: FAILURE_TOAST_MS,
     };
 };

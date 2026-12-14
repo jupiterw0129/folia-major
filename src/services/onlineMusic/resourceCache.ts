@@ -48,6 +48,9 @@ export const getSongCacheWithLegacyMigration = async <T>(
  */
 const getSongAudioLevelKey = (song: SongResult): string => `audioLevel_${getPlaybackSongKey(song)}`;
 
+export const getCachedSongAudioLevel = async (song: SongResult): Promise<AudioQualityPreference | undefined> =>
+    (await getFromCache<AudioQualityPreference>(getSongAudioLevelKey(song))) ?? undefined;
+
 /**
  * Called after a song's audio is written from a URL (the end-of-song writer, the automix analysis
  * read), with the level that URL was fetched at. Without one the level saved for an earlier copy

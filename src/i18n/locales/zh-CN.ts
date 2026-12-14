@@ -1,7 +1,7 @@
 
 
 export default {
-  "privateSource": {"title":"个人音源","active":"个人音源已启用","description":"输入个人访问口令以启用 Ceru 解析。授权持续 8 小时，仅影响之后解析的歌曲；已缓存的音频保持原样。","connected":"Ceru 音源已启用。网易云、QQ 和酷狗使用此音源解析，其他平台保持原方式。关闭后使用平台音源。","passphrase":"个人访问口令","connect":"授权并启用","disconnect":"关闭个人音源","wait":"请稍候…","error":"授权失败或连接异常，请检查口令并重试。"},
+  "privateSource": {"browse":"浏览此来源","platform":"曲库来源","platformNote":"选择网易云、QQ 等平台，无需登录平台账号。主页和后续搜索使用所选曲库，播放由个人音源解析；已在队列中的歌曲保留原来源。","platformError":"暂时无法切换来源，请重试。","title":"个人音源","active":"个人音源已授权","description":"首次使用请在这里输入个人访问口令。此浏览器会记住授权，无需登录 QQ 或网易云。","connected":"在线播放只使用 Ceru（网易云、QQ、酷狗）。断开授权后，需重新输入口令才能播放。","passphrase":"个人访问口令","connect":"授权","disconnect":"断开音源授权","wait":"请稍候…","error":"授权失败或连接异常，请检查口令并重试。","authorizationNeeded":"个人音源需要授权","noteAuthorize":"请点击右上角的钥匙，输入个人访问口令。","unsupported":"个人音源不支持此平台","rateLimited":"个人音源请求过于频繁，请在 {{seconds}} 秒后重试","upstreamAuth":"音源服务拒绝连接","upstreamServer":"音源服务暂时异常","upstreamRequest":"网站暂时连不上音源服务","upstreamResponse":"音源返回了无法使用的响应","gatewayError":"个人音源暂时无法解析","noteCheckSourceKey":"请检查服务器配置的音源密钥，不是网页访问口令。"},
   "appleMusic": {
     "libraryPlaylistName": "全部歌曲"
   },
@@ -1636,6 +1636,7 @@ export default {
     "qualityUltra": "超高",
     "qualityLossless": "无损",
     "qualityHires": "Hi-Res",
+    "qualityMaster": "母带",
     "vipOnly": "VIP 专属"
   },
   "playlist": {

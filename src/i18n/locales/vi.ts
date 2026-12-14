@@ -1,6 +1,7 @@
 // Vietnamese (vi) interface text, laid out line for line like en.ts.
 
 export default {
+  "privateSource": {"browse":"Duyệt nguồn này","platform":"Nguồn thư viện","platformNote":"Chọn NetEase, QQ hoặc nền tảng khác mà không cần đăng nhập. Trang chủ và các tìm kiếm tiếp theo dùng thư viện đã chọn; nguồn riêng cung cấp liên kết phát. Bài trong hàng đợi giữ nguồn ban đầu.","platformError":"Không thể đổi nguồn. Vui lòng thử lại.","title":"Nguồn nhạc riêng","active":"Đã cấp quyền cho nguồn nhạc riêng","description":"Nhập mật khẩu riêng để cấp quyền cho trình duyệt này. Không cần đăng nhập nền tảng nhạc.","connected":"Phát nhạc trực tuyến chỉ dùng Ceru (NetEase, QQ và Kugou). Sau khi ngắt kết nối, cần nhập lại mật khẩu để phát.","passphrase":"Mật khẩu riêng","connect":"Cấp quyền","disconnect":"Ngắt kết nối nguồn nhạc","wait":"Vui lòng đợi…","error":"Không thể cấp quyền hoặc kết nối. Hãy kiểm tra mật khẩu và thử lại.","authorizationNeeded":"Nguồn nhạc riêng cần được cấp quyền","noteAuthorize":"Chọn biểu tượng chìa khóa ở góc trên bên phải và nhập mật khẩu riêng.","unsupported":"Nguồn nhạc riêng không hỗ trợ nền tảng này","rateLimited":"Nguồn nhạc riêng đang giới hạn yêu cầu. Hãy thử lại sau {{seconds}} giây.","upstreamAuth":"Dịch vụ nguồn từ chối truy cập","upstreamServer":"Dịch vụ nguồn gặp lỗi","upstreamRequest":"Trang web không kết nối được với dịch vụ nguồn","upstreamResponse":"Phản hồi của nguồn không dùng được","gatewayError":"Nguồn nhạc riêng không lấy được liên kết phát","noteCheckSourceKey":"Kiểm tra khóa API nguồn trên máy chủ, không phải mật khẩu trang web."},
   "appleMusic": {
     "libraryPlaylistName": "Tất cả bài hát"
   },
@@ -1635,6 +1636,7 @@ export default {
     "qualityUltra": "Siêu cao",
     "qualityLossless": "Lossless",
     "qualityHires": "Hi-Res",
+    "qualityMaster": "Master",
     "vipOnly": "Chỉ VIP"
   },
   "playlist": {

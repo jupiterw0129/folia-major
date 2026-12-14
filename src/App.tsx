@@ -728,6 +728,7 @@ export default function App() {
         navigateToPlaybackView,
         navigateFromPlayerCapsule,
         navigateToHome,
+        navigateToHomeRoot,
         navigateToLattice,
         navigateBackFromLattice,
         navigateBackFromPlayer,
@@ -2054,12 +2055,11 @@ export default function App() {
         if (audioRef.current) {
             audioRef.current.currentTime = time;
             if (audioRef.current.paused) {
-                void audioRef.current.play();
-                setPlayerState(PlayerState.PLAYING);
+                void resumePlayback().catch(() => { /* the transport reports the failure */ });
             }
             void publishStagePlayerPlaybackUpdate();
         }
-    }, [publishStagePlayerPlaybackUpdate]);
+    }, [publishStagePlayerPlaybackUpdate, resumePlayback]);
 
     const handleMonetLyricLineSeek = useCallback((lyricTimeSec: number) => {
         if (isNowPlayingControlDisabled) {
@@ -2759,8 +2759,10 @@ export default function App() {
                 {renderAudioDeck('B', automix.registerDeckB)}
             </>}
         >
-            <ReturnHomeButton />
-            <PrivateSourceControl />
+            <div className="pointer-events-none fixed right-4 top-4 z-[195] flex flex-col gap-2">
+                <ReturnHomeButton />
+                <PrivateSourceControl account={accountController} onBrowse={navigateToHomeRoot} />
+            </div>
 
             {/* 首页层、Lattice 与两面墙共用的右下角工具按钮（WallToolsDock：交接时按钮节点不重建）。 */}
             <WallToolsDockHost host={wallToolsHost}>

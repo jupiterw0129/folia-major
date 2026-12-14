@@ -344,6 +344,10 @@ export function useAppNavigation() {
         });
     }, [pushNavigationState]);
 
+    const navigateToHomeRoot = useCallback(() => {
+        pushNavigationState({ view: 'home', hash: '#home' });
+    }, [pushNavigationState]);
+
     const navigateToHome = useCallback(() => {
         if (useAppViewStore.getState().view === 'home') {
             return;
@@ -620,6 +624,7 @@ export function useAppNavigation() {
         navigateToPlaybackView,
         navigateFromPlayerCapsule,
         navigateToHome,
+        navigateToHomeRoot,
         navigateToLattice,
         navigateBackFromLattice,
         navigateBackFromPlayer,

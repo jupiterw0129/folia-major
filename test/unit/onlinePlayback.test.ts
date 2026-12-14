@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const cachedAudioMock = vi.hoisted(() => vi.fn());
 const songCacheMock = vi.hoisted(() => vi.fn());
 const sourceMock = vi.hoisted(() => vi.fn());
+const privatePlaybackMock = vi.hoisted(() => vi.fn(() => false));
+vi.mock('@/services/onlineMusic/ceru/ceruClient', () => ({ isCeruPlaybackRequired: privatePlaybackMock }));
 const lyricsMock = vi.hoisted(() => vi.fn());
 const otherArtistNameMock = vi.hoisted(() => vi.fn());
 const autoMatchMock = vi.hoisted(() => vi.fn());
@@ -19,6 +21,7 @@ const lyricSettings = vi.hoisted(() => ({
 
 vi.mock('@/services/onlineMusic/resourceCache', () => ({
     getCachedSongAudioBlob: cachedAudioMock,
+    getCachedSongAudioLevel: vi.fn(async () => undefined),
     getCachedSongReplayGain: vi.fn(async () => undefined),
     getSongCacheWithLegacyMigration: songCacheMock,
 }));
@@ -35,6 +38,7 @@ vi.mock('@/services/onlineMusic/omni', () => ({
 }));
 
 afterEach(() => {
+    privatePlaybackMock.mockReturnValue(false);
     prefersOwnWordByWordMock.mockReturnValue(false);
     lyricSettings.preferredAlternativeLyricSource = 'qq';
     lyricSettings.keepProviderWordTiming = true;
@@ -95,6 +99,7 @@ const song: SongResult = {
 describe('online audio ReplayGain plumbing', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        privatePlaybackMock.mockReturnValue(false);
         cachedAudioMock.mockResolvedValue(null);
         isUrlValidMock.mockReturnValue(true);
         resetOnlineRequestCooldowns();
@@ -163,13 +168,39 @@ describe('online audio ReplayGain plumbing', () => {
             'https://audio.test/song.flac',
             'high',
             { trackGain: -12.1, trackPeak: 0.95 },
+            'high',
         );
+    });
+
+    it.each(['anonymous', 'authenticated'] as const)('uses only private audio when the platform account is %s', async (status) => {
+        useOnlineProviderAccountStore.getState().updateAccount('kugou', { status });
+        cachedAudioMock.mockResolvedValue(new Blob(['old track']));
+        privatePlaybackMock.mockReturnValue(true);
+        sourceMock.mockResolvedValueOnce({ url: 'https://audio.test/private.flac', quality: 'master' });
+        const prefetched = { audioUrl: 'https://audio.test/original.mp3', audioUrlFetchedAt: Date.now() } as Parameters<typeof loadOnlineSongAudioSource>[2];
+        await expect(loadOnlineSongAudioSource(song, 'master', prefetched)).resolves.toMatchObject({
+            kind: 'ok', audioSrc: 'https://audio.test/private.flac', quality: 'master',
+        });
+        expect(updatePrefetchedAudioUrlMock).not.toHaveBeenCalled();
+        expect(cachedAudioMock).not.toHaveBeenCalled();
+    });
+
+    it('ignores both the media copy and a prefetched URL when the private source cannot supply audio', async () => {
+        privatePlaybackMock.mockReturnValue(true);
+        sourceMock.mockResolvedValueOnce(null);
+        const prefetched = { audioUrl: 'https://audio.test/original.mp3', audioUrlFetchedAt: Date.now() } as Parameters<typeof loadOnlineSongAudioSource>[2];
+        cachedAudioMock.mockResolvedValue(new Blob(['old track']));
+        await expect(loadOnlineSongAudioSource(song, 'master', prefetched)).resolves.toMatchObject({ kind: 'unavailable', failure: { case: 'no-audio' } });
+        expect(sourceMock).toHaveBeenCalledExactlyOnceWith(song, 'master');
+        expect(cachedAudioMock).not.toHaveBeenCalled();
     });
 
     it('reuses prefetched metadata without asking the provider again', async () => {
         const prefetched = {
             audioUrl: 'https://audio.test/prefetched.flac',
             audioUrlFetchedAt: Date.now(),
+            audioUrlQuality: 'master',
+            resolvedAudioQuality: 'lossless',
             replayGain: { trackGain: -3.2 },
         } as any;
 
@@ -178,6 +209,7 @@ describe('online audio ReplayGain plumbing', () => {
         expect(result).toMatchObject({
             kind: 'ok',
             audioSrc: 'https://audio.test/prefetched.flac',
+            quality: 'lossless',
             replayGain: { trackGain: -3.2 },
         });
         expect(sourceMock).not.toHaveBeenCalled();
@@ -197,7 +229,7 @@ describe('online audio ReplayGain plumbing', () => {
         if (result.kind === 'ok') {
             expect(result.replayGain).toBeUndefined();
         }
-        expect(updatePrefetchedAudioUrlMock).toHaveBeenCalledWith(song, 'https://audio.test/song.mp3', 'high', undefined);
+        expect(updatePrefetchedAudioUrlMock).toHaveBeenCalledWith(song, 'https://audio.test/song.mp3', 'high', undefined, 'high');
     });
 });
 
@@ -206,6 +238,7 @@ describe('online audio source failures', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        privatePlaybackMock.mockReturnValue(false);
         sourceMock.mockReset();
         cachedAudioMock.mockReset();
         cachedAudioMock.mockResolvedValue(null);
@@ -346,6 +379,16 @@ describe('online audio source failures', () => {
             expect(second.failure.facts.retryAfterMs).toBeGreaterThan(0);
             expect(second.failure.facts.retryAfterMs).toBeLessThanOrEqual(25_000);
         }
+    });
+
+    it('can play from the recovered private source without asking the cooling-down original provider', async () => {
+        sourceMock.mockRejectedValueOnce(new OnlineProviderError('network', 'Too many', 'kugou', undefined, 429, 120_000));
+        await loadOnlineSongAudioSource(song, 'master', null);
+
+        privatePlaybackMock.mockReturnValue(true);
+        sourceMock.mockResolvedValueOnce({ url: 'https://audio.test/private.flac', quality: 'master' });
+        await expect(loadOnlineSongAudioSource(song, 'master', null)).resolves.toMatchObject({ kind: 'ok', quality: 'master' });
+        expect(sourceMock).toHaveBeenLastCalledWith(song, 'master');
     });
 
     describe('media cache', () => {

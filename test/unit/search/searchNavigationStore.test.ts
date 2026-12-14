@@ -388,6 +388,17 @@ describe('useSearchNavigationStore', () => {
         expect(useSearchNavigationStore.getState().searchResults?.[0]?.name).toBe('Newest');
     });
 
+    it('preserves failed-search feedback across navigation restore and clears it on a successful retry', async () => {
+        cloudSearchMock.mockRejectedValueOnce(new Error('verification required'));
+        await useSearchNavigationStore.getState().submitSearch({ query: 'failure', sourceTab: 'netease', deps });
+        useSearchNavigationStore.getState().restoreSearch({ query: 'failure', sourceTab: 'netease', kind: 'song' });
+        expect(useSearchNavigationStore.getState().searchError).toBe('verification required');
+        cloudSearchMock.mockResolvedValueOnce({ code: 200, result: { songs: [], songCount: 0 } } as any);
+        await useSearchNavigationStore.getState().submitSearch({ query: 'failure', sourceTab: 'netease', deps });
+        useSearchNavigationStore.getState().restoreSearch({ query: 'failure', sourceTab: 'netease', kind: 'song' });
+        expect(useSearchNavigationStore.getState().searchError).toBeNull();
+    });
+
     it('exposes a recoverable error state after a failed search', async () => {
         cloudSearchMock.mockRejectedValueOnce(new Error('network'));
 

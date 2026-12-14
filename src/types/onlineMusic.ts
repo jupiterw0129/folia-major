@@ -7,10 +7,10 @@ export type MediaId = string | number;
 export type OnlineProviderId = 'netease' | (string & {});
 // The provider that is active where none was chosen, or where the one chosen is not there.
 export const DEFAULT_ONLINE_PROVIDER_ID: OnlineProviderId = 'netease';
-// Lowest first as `omni` orders them: standard, high, ultra, lossless, hires. 'ultra' is a level
+// Lowest first as `omni` orders them: standard, high, ultra, lossless, hires, master. 'ultra' is a level
 // only for a provider that lists it (YouTube Music, for a Premium member); everywhere else a stored
 // 'ultra' stands for 'high'.
-export type AudioQualityPreference = 'standard' | 'high' | 'ultra' | 'lossless' | 'hires';
+export type AudioQualityPreference = 'standard' | 'high' | 'ultra' | 'lossless' | 'hires' | 'master';
 export type ProviderCatalogEntityKind = 'album' | 'artist' | 'playlist';
 
 export interface ProviderCatalogRef {
@@ -113,6 +113,8 @@ export interface ProviderAccountSummary {
     availability: ProviderAvailability;
     /** False for a provider with no account at all (a Folium mod source): it is used without signing in. Absent means true. */
     requiresAccount?: boolean;
+    /** This deployment allows selecting the catalogue without a platform account. */
+    canBrowseAnonymously?: boolean;
     status: 'unknown' | 'authenticated' | 'anonymous' | 'error';
     user: ProviderUser | null;
     collections: ProviderCollection[];
@@ -133,7 +135,7 @@ export interface ProviderAudioSource {
     url: string;
     fetchedAt: number;
     expiresAt?: number;
-    quality: AudioQualityPreference;
+    quality?: AudioQualityPreference;
     replayGain?: ReplayGainInfo;
     /**
      * The URL plays a preview clip of the song, not the whole of it: what a platform gives an account
@@ -307,7 +309,7 @@ export interface LoginFailureDetail {
 // 见 services/onlineMusic/failure/onlineFailureCase.ts 的表。
 export type OnlineFailureCaseId =
     | 'unreachable' | 'local-service-stopped' | 'retry-later'
-    | 'sign-in-needed' | 'account-refused' | 'subscription-required' | 'purchase-required' | 'entitlement-required'
+    | 'sign-in-needed' | 'private-source-auth-needed' | 'private-source-unsupported' | 'account-refused' | 'subscription-required' | 'purchase-required' | 'entitlement-required'
     | 'preview-only' | 'region-restricted' | 'not-configured'
     | 'taken-down' | 'no-audio' | 'audio-unplayable' | 'not-public'
     | 'refused' | 'unknown';
@@ -317,6 +319,7 @@ export type OnlineFailureOperation = 'audio' | 'collection';
 
 // provider 对一次没有成功的请求知道的事实。只放可以公开贴出来的内容：不含 cookie、token、IP 或账号信息。
 export interface OnlineFailureDetail {
+    audioSource?: 'ceru';
     // 只有 provider 认得出是哪一种情况时，由它直接点名；不点名就由共用的规则按下面的事实去分。
     case?: OnlineFailureCaseId;
     // 平台自己的状态码和原话，平台说了才有。
@@ -1148,6 +1151,8 @@ export interface OnlineRawRequestProvider {
 
 export interface OnlineMusicProvider {
     id: OnlineProviderId;
+    /** Catalogue has a matching identity in the personal Ceru resolver. */
+    supportsPrivateAudioSource?: boolean;
     displayName: string;
     shortName?: string;
     /** 界面上显示的平台名（i18n key）；不给就用 shortName / displayName。名字由界面翻译。 */

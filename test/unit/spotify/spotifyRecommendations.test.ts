@@ -148,7 +148,7 @@ describe('quality levels', () => {
     });
 
     it('leaves a provider that lists no levels with all four', () => {
-        expect(omni.getAudioQualityLevels('netease')).toEqual(['standard', 'high', 'lossless', 'hires']);
+        expect(omni.getAudioQualityLevels('netease')).toEqual(['standard', 'high', 'lossless', 'hires', 'master']);
         expect(omni.resolveAudioQuality('netease', 'hires')).toBe('hires');
     });
 });

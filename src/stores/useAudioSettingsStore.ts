@@ -8,6 +8,7 @@
 
 import { create } from 'zustand';
 import type { AudioQualityPreference } from '../types/onlineMusic';
+import { isCeruPlaybackRequired } from '../services/onlineMusic/ceru/ceruClient';
 import { type QueueAddBehavior } from '../types';
 import { areAudioEqualizerSettingsEqual, planAudioSoundPreset, readStoredAudioEqualizerSettings, resolveAudioEqualizerSettings, writeStoredAudioEqualizerSettings, type AudioEqualizerCustomSlotId, type AudioEqualizerModeId, type AudioEqualizerSettings } from '../utils/audioEqualizer';
 import {
@@ -68,8 +69,10 @@ export const DEFAULT_MEDIA_CACHE_LIMIT_GB = 5;
 
 export type AudioQuality = AudioQualityPreference;
 
-export const resolveStoredAudioQuality = (saved: string | null): AudioQuality => (
-    saved === 'standard' || saved === 'ultra' || saved === 'lossless' || saved === 'hires' ? saved : 'high'
+export const resolveStoredAudioQuality = (saved: string | null, privateSource = isCeruPlaybackRequired()): AudioQuality => (
+    saved === 'exhigh' ? 'high'
+        : saved === 'standard' || saved === 'high' || saved === 'ultra' || saved === 'lossless' || saved === 'hires' || saved === 'master'
+            ? saved : privateSource ? 'master' : 'high'
 );
 
 /**
@@ -111,7 +114,7 @@ export const readStoredMediaCacheLimitGb = (): number => {
 
 const readStoredAudioQuality = (): AudioQuality => {
     if (typeof window === 'undefined') {
-        return 'high';
+        return resolveStoredAudioQuality(null);
     }
 
     const saved = localStorage.getItem('default_audio_quality');

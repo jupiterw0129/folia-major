@@ -27,7 +27,7 @@ export const resolveOnlineProviderAccountView = ({
     return 'guest';
 };
 
-/** Whether picking the provider switches to it now (signed in, or nothing to sign in to) rather than signing in first. */
+/** Whether the catalogue can be selected without starting account sign-in. */
 export const canSwitchToProviderDirectly = (provider: ProviderAccountSummary): boolean => (
-    provider.status === 'authenticated' || isAccountless(provider)
+    provider.status === 'authenticated' || isAccountless(provider) || provider.canBrowseAnonymously === true
 );

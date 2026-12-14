@@ -4,6 +4,7 @@ import { PlayerState, type ActiveLocalLyricsSource, type LyricData, type Playbac
 import { createCoverUrlResolver } from '../components/app/playback/createCoverUrlResolver';
 import type { AutomixTransitionEnd } from '../services/automix/automixSession';
 import type { PlaybackRoute } from '../types/hifi';
+import type { AudioQualityPreference } from '../types/onlineMusic';
 
 /** The now-playing picture, frozen for as long as a transition is running. */
 export interface TransitionDisplay {
@@ -38,6 +39,7 @@ type PlaybackStoreState = {
     // ---- raw ----
     currentSong: SongResult | null;
     audioSrc: string | null;
+    currentAudioQuality: AudioQualityPreference | null;
     lyrics: LyricData | null;
     activeLocalLyricsSource: ActiveLocalLyricsSource | null;
     cachedCoverUrl: string | null;
@@ -88,6 +90,7 @@ type PlaybackStoreState = {
 
     setCurrentSong: SetState<SongResult | null>;
     setAudioSrc: SetState<string | null>;
+    setCurrentAudioQuality: SetState<AudioQualityPreference | null>;
     setLyricsState: SetState<LyricData | null>;
     setActiveLocalLyricsSource: SetState<ActiveLocalLyricsSource | null>;
     setCachedCoverUrl: SetState<string | null>;
@@ -125,6 +128,7 @@ const readStoredReplayGainMode = (): ReplayGainMode => {
 export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
     currentSong: null,
     audioSrc: null,
+    currentAudioQuality: null,
     lyrics: null,
     activeLocalLyricsSource: null,
     cachedCoverUrl: null,
@@ -146,6 +150,7 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
 
     setCurrentSong: (next) => set({ currentSong: resolve(next, get().currentSong) }),
     setAudioSrc: (next) => set({ audioSrc: resolve(next, get().audioSrc) }),
+    setCurrentAudioQuality: (next) => set({ currentAudioQuality: resolve(next, get().currentAudioQuality) }),
     // Plain setter: the extension transform (Folium `lyrics.transform`) runs in the lyrics
     // pipeline (createLyricsSetter), so functional updates here never re-transform.
     setLyricsState: (next) => set({ lyrics: resolve(next, get().lyrics) }),
@@ -178,6 +183,7 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
 
 export const setCurrentSong: SetState<SongResult | null> = (next) => usePlaybackStore.getState().setCurrentSong(next);
 export const setAudioSrc: SetState<string | null> = (next) => usePlaybackStore.getState().setAudioSrc(next);
+export const setCurrentAudioQuality: SetState<AudioQualityPreference | null> = (next) => usePlaybackStore.getState().setCurrentAudioQuality(next);
 export const setLyricsState: SetState<LyricData | null> = (next) => usePlaybackStore.getState().setLyricsState(next);
 export const setActiveLocalLyricsSource: SetState<ActiveLocalLyricsSource | null> = (next) => usePlaybackStore.getState().setActiveLocalLyricsSource(next);
 export const setCachedCoverUrl: SetState<string | null> = (next) => usePlaybackStore.getState().setCachedCoverUrl(next);

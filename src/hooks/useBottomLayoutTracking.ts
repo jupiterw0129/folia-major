@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import { getStoredString, LEGACY_PLAYER_LAYOUT_STORAGE_KEY } from '../stores/storagePrimitives';
 import { useBottomDockStore } from '../stores/useBottomDockStore';
 import { resolveBottomLayout } from '../utils/playerBottomBarLayout';
 
@@ -10,11 +11,17 @@ export const useBottomLayoutTracking = (): void => {
     // layout effect：第一次判断在首帧绘制之前做完，窄窗口打开时不会先闪一下桌面布局。
     useLayoutEffect(() => {
         const store = useBottomDockStore.getState();
-        let current = resolveBottomLayout(window.innerWidth, null);
+        let legacyLayout = true;
+        try {
+            legacyLayout = getStoredString(LEGACY_PLAYER_LAYOUT_STORAGE_KEY, 'true') !== 'false';
+        } catch {
+            // Storage may be blocked; keep the pre-upgrade layout in that case.
+        }
+        let current = resolveBottomLayout(window.innerWidth, null, legacyLayout);
         store.setLayout(current);
         store.setTracking(true);
         const onResize = () => {
-            const next = resolveBottomLayout(window.innerWidth, current);
+            const next = resolveBottomLayout(window.innerWidth, current, legacyLayout);
             if (next === current) return;
             current = next;
             useBottomDockStore.getState().setLayout(next);

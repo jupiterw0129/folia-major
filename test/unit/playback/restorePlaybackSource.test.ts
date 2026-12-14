@@ -21,6 +21,7 @@ vi.mock('@/services/onlineMusic/omni', () => ({
 vi.mock('@/stores/usePlaybackStore', () => ({
     usePlaybackStore: { getState: () => playbackState },
     setAudioSrc: setAudioSrcMock,
+    setCurrentAudioQuality: vi.fn(),
     setCurrentSong: setCurrentSongMock,
     setCachedCoverUrl: vi.fn(),
     setActiveLocalLyricsSource: vi.fn(),
@@ -187,8 +188,8 @@ describe('restorePlaybackSourceForSong (online)', () => {
         loadAudioSourceMock.mockResolvedValue(unavailable('retry-later', { retryAfterMs: 24_200 }));
 
         await expect(restore().result).resolves.toBe('failed');
-        expect(translateMock).toHaveBeenCalledWith('failure.retryLaterIn', expect.objectContaining({ seconds: 25 }));
-        expect(setStatusMsgMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', text: 'failure.retryLaterIn' }));
+        expect(translateMock).toHaveBeenCalledWith('status.songRateLimited', expect.objectContaining({ seconds: 25 }));
+        expect(setStatusMsgMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', text: 'status.songRateLimited' }));
     });
 
     it('drops a source that lands after the listener switched songs', async () => {

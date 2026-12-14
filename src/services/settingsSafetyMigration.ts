@@ -1,4 +1,5 @@
 // src/services/settingsSafetyMigration.ts
+import { getStoredKeys, getStoredString, getStoredValue, LEGACY_PLAYER_LAYOUT_STORAGE_KEY, setStoredString } from '../stores/storagePrimitives';
 // Keep user-owned visual/player preferences recoverable across releases. This runs before the
 // React bootstrap so a release can never overwrite the previous local settings without a snapshot.
 
@@ -28,24 +29,35 @@ const getAppVersion = (): string | null => {
 };
 
 export const backupSettingsBeforeRelease = (): void => {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     const version = getAppVersion();
-    if (!version || localStorage.getItem(LAST_BACKUP_VERSION_KEY) === version) return;
-
-    const values: Record<string, string> = {};
-    for (let index = 0; index < localStorage.length; index += 1) {
-        const key = localStorage.key(index);
-        if (!key || !isBackuppableKey(key)) continue;
-        const value = localStorage.getItem(key);
-        if (value !== null) values[key] = value;
-    }
+    if (!version) return;
 
     try {
-        localStorage.setItem(`${BACKUP_PREFIX}${version}`, JSON.stringify({ version, savedAt: new Date().toISOString(), values }));
-        localStorage.setItem(LAST_BACKUP_VERSION_KEY, version);
+        const existingLayoutChoice = getStoredValue(LEGACY_PLAYER_LAYOUT_STORAGE_KEY);
+        if (existingLayoutChoice === null) {
+            let hasExistingSettings = false;
+            for (const key of getStoredKeys()) {
+                if (isBackuppableKey(key)) {
+                    hasExistingSettings = true;
+                    break;
+                }
+            }
+            setStoredString(LEGACY_PLAYER_LAYOUT_STORAGE_KEY, hasExistingSettings ? 'true' : 'false');
+        }
+        if (getStoredString(LAST_BACKUP_VERSION_KEY, '') === version) return;
+
+        const values: Record<string, string> = {};
+        for (const key of getStoredKeys()) {
+            if (!isBackuppableKey(key)) continue;
+            const value = getStoredValue(key);
+            if (value !== null) values[key] = value;
+        }
+
+        setStoredString(`${BACKUP_PREFIX}${version}`, JSON.stringify({ version, savedAt: new Date().toISOString(), values }));
+        setStoredString(LAST_BACKUP_VERSION_KEY, version);
     } catch {
-        // Quota errors must never prevent the app from starting.
+        // Storage failures must never prevent the app from starting.
     }
 };
-
 backupSettingsBeforeRelease();

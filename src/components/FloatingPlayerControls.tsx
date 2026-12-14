@@ -41,6 +41,7 @@ import {
 import CompactCapsuleContent from './floating-player/compact/CompactCapsuleContent';
 import { useNowPlayingCardVisibility } from './app/overlays/now-playing-toast/useNowPlayingCardVisibility';
 import { useTransitionBorderCue } from './app/overlays/now-playing-toast/useTransitionBorderCue';
+import { AudioQualityBadge } from './floating-player/AudioQualityBadge';
 import './floating-player/bottomDock.css';
 
 export interface TrackNavigation {
@@ -1105,7 +1106,10 @@ const ExpandedView: React.FC<ExpandedViewProps> = ({
                     {progressBar}
                 </HifiProgressRow>
             ) : (
-                <div className={PROGRESS_ROW_CLASS}>{progressBar}</div>
+                <div className={`${PROGRESS_ROW_CLASS} flex items-center gap-2`}>
+                    <div className="min-w-0 flex-1">{progressBar}</div>
+                    <AudioQualityBadge />
+                </div>
             )}
         </div>
     );

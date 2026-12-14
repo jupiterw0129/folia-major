@@ -8,9 +8,10 @@ import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { currentTime } from '../../../../stores/motionSignals';
 import { markProgrammaticPause, playbackFade, type PlaybackFadeSettleReason } from '../../../../services/playbackFade';
-import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
+import { isCeruPlaybackRequired, requireCeruAuthorization } from '../../../../services/onlineMusic/ceru/ceruClient';
+import { getOnlineProviderIdForSong, getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import type { OnlineRecovery, OnlineRecoveryOptions } from '../restore/createOnlineRecoveryController';
-import type { OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
+import { onlineFailureOf, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
 import { onlineFailureToast } from '../source/onlineFailureToast';
 import { hifiTransport, isHifiRoute } from '../../../../services/hifi/hifiPlayback';
 import { resumeHifiPlayback } from '../../../hifi/hifiRouteTransport';
@@ -148,6 +149,21 @@ export function usePlaybackTransportController({
         // decision follows the latest transport intent, including a later resume.
         const shouldAutoplay = () => wantsPlayback.current && isSameSource();
 
+        const privateProvider = isCeruPlaybackRequired() ? getOnlineProviderIdForSong(shownSong) : null;
+        if (privateProvider) {
+            // Paused tracks already have a CDN URL. Check that this browser is still authorized
+            // before resuming it, including when the cookie changed in another tab.
+            try {
+                await requireCeruAuthorization(privateProvider, true);
+            } catch (error) {
+                if (!isCurrent()) return;
+                setStatusMsg(onlineFailureToast(onlineFailureOf({ operation: 'audio', providerId: privateProvider }, { error }), t));
+                setPlayerState(PlayerState.PAUSED);
+                return;
+            }
+            if (!isCurrent()) return;
+        }
+
         setupAudioAnalyzer();
         if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
             try {
@@ -160,7 +176,7 @@ export function usePlaybackTransportController({
         if (!isCurrent()) return;
 
         syncOutputGain(getTargetPlaybackVolume(), 0);
-        // A failed refresh of an address that ran out still falls back to the old one below, as before.
+        // A platform refresh may fall back to the previous address; private playback may not.
         // Its reason is kept so that, should that play fail too, the message names it.
         let refreshFailure: OnlineFailure | undefined;
         if (shouldRefreshCurrentOnlineAudioSource()) {
@@ -169,12 +185,18 @@ export function usePlaybackTransportController({
                 resumeAt: audio.currentTime,
                 autoplay: true,
                 shouldAutoplay,
+                ...(privateProvider ? { force: true } : {}),
             });
 
             if (!isCurrent() || refreshed.recovered || refreshed.stale) {
                 return;
             }
             refreshFailure = refreshed.failure;
+            if (privateProvider) {
+                if (refreshFailure) setStatusMsg(onlineFailureToast(refreshFailure, t));
+                setPlayerState(PlayerState.PAUSED);
+                return;
+            }
         }
 
         // Silent first, ramped up once play() has really started. Null when the fade is off or

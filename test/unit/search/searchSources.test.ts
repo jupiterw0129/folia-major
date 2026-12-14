@@ -43,6 +43,13 @@ describe('search sources', () => {
             .toEqual(['qq', 'netease', 'kugou', 'folium.mod.source']);
     });
 
+    it('offers supported Ceru catalogues without treating their platform accounts as signed in', () => {
+        const ceruProviders = providers.map(item => item.providerId === 'qq' ? { ...item, canBrowseAnonymously: true } : item);
+        const sources = resolveSearchSources({ providers: ceruProviders, activeProviderId: 'netease', hasLocalSongs: false, navidromeReady: false });
+        expect(sources).toContain('qq');
+        expect(ceruProviders.find(item => item.providerId === 'qq')).toMatchObject({ status: 'anonymous', requiresAccount: true });
+    });
+
     it('leaves out the local library without songs and Navidrome that is not set up', () => {
         const sources = resolveSearchSources({ providers, activeProviderId: 'kugou', hasLocalSongs: false, navidromeReady: false });
         expect(sources).not.toContain('local');

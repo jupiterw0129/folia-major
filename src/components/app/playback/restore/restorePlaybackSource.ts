@@ -34,7 +34,7 @@ import { getCachedSongCoverUrl, getSongCacheWithLegacyMigration } from '../../..
 import { getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
 import { useOnlineProviderAccountStore } from '../../../../stores/useOnlineProviderAccountStore';
 import { setStatusMessage as setStatusMsg, useStatusMessageStore } from '../../../../stores/useStatusMessageStore';
-import { setActiveLocalLyricsSource, setAudioSrc, setCachedCoverUrl, setCurrentSong, setDuration, usePlaybackStore } from '../../../../stores/usePlaybackStore';
+import { setActiveLocalLyricsSource, setAudioSrc, setCurrentAudioQuality, setCachedCoverUrl, setCurrentSong, setDuration, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, keepSongsOfProvidersStanding, providerDropsSoFar, replaceShownSong } from '../currentSong';
 import { onlineFailureToast } from '../source/onlineFailureToast';
 import { loadLocalSongAudio, loadLocalSongHifiSource, loadNavidromeSongAudio, loadOnlineSongAudio } from '../source/songAudioSource';
@@ -219,6 +219,7 @@ const restoreSourceForSong = async (
                 ...deferredHifiLoad(overtaken),
             });
         } else {
+            setCurrentAudioQuality(null);
             setAudioSrc(audio.streamUrl);
         }
         const restoredCoverUrl = getSongCoverUrl(song) || navidromeSongToRestore.navidromeData.coverArtUrl;
@@ -328,6 +329,7 @@ const restoreSourceForSong = async (
                 ...deferredHifiLoad(overtaken),
             });
         } else {
+            setCurrentAudioQuality(null);
             setAudioSrc(audio.blobUrl);
         }
 
@@ -423,6 +425,7 @@ const restoreSourceForSong = async (
     }
     currentOnlineAudioUrlFetchedAtRef.current = audioResult.fetchedAt;
     setAudioSrc(audioResult.audioSrc);
+    setCurrentAudioQuality(audioResult.quality ?? null);
 
     const restoredSong = applyOnlineAudioSourceMetadata(song, audioResult.replayGain);
     if (restoredSong.replayGain) {

@@ -56,6 +56,20 @@ const song: UnifiedSong = {
 describe('neteaseProvider', () => {
     beforeEach(() => vi.clearAllMocks());
 
+    it.each(['searchSongs', 'searchAlbums', 'searchPlaylists'] as const)('reports refused %s instead of returning an empty page', async method => {
+        vi.mocked(neteaseApi.cloudSearch).mockResolvedValue({ code: -462, message: 'Verification required' } as any);
+        await expect(neteaseProvider.search![method]!('query', 30, 0)).rejects.toMatchObject({
+            providerId: 'netease', code: 'unavailable', cause: { code: -462 },
+        });
+    });
+
+    it.each(['searchSongs', 'searchAlbums', 'searchPlaylists'] as const)('rejects malformed %s responses but accepts a genuine empty result', async method => {
+        vi.mocked(neteaseApi.cloudSearch).mockResolvedValueOnce({ code: 200, result: 'invalid' } as any);
+        await expect(neteaseProvider.search![method]!('query', 30, 0)).rejects.toMatchObject({ code: 'unavailable' });
+        vi.mocked(neteaseApi.cloudSearch).mockResolvedValueOnce({ code: 200, result: {} } as any);
+        await expect(neteaseProvider.search![method]!('query', 30, 0)).resolves.toMatchObject({ items: [], total: 0 });
+    });
+
     it('maps semantic high quality to the NetEase exhigh value', async () => {
         vi.mocked(neteaseApi.getSongUrl).mockResolvedValue({ data: [{ url: 'http://music.test/song.mp3' }] } as any);
         await expect(neteaseProvider.playback!.getAudioSource(song, 'high')).resolves.toMatchObject({
@@ -63,6 +77,14 @@ describe('neteaseProvider', () => {
             quality: 'high',
         });
         expect(neteaseApi.getSongUrl).toHaveBeenCalledWith(42, 'exhigh');
+    });
+
+    it('tries the next tier when the master URL is missing', async () => {
+        vi.mocked(neteaseApi.getSongUrl)
+            .mockResolvedValueOnce({ data: [{ url: null }] })
+            .mockResolvedValueOnce({ data: [{ url: 'https://music.test/song.flac', level: 'lossless' }] });
+        await expect(neteaseProvider.playback!.getAudioSource(song, 'master')).resolves.toMatchObject({ quality: 'lossless' });
+        expect(vi.mocked(neteaseApi.getSongUrl).mock.calls).toEqual([[42, 'jymaster'], [42, 'hires']]);
     });
 
     it('maps NetEase track gain from the URL response and keeps negative dB values', async () => {

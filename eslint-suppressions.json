@@ -9851,13 +9851,13 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 119
+      "count": 118
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 28
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 244
+      "count": 238
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 10

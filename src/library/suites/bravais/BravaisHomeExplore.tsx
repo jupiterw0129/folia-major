@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { SongResult } from '../../../types';
 import type { OmniExploreSection, OnlineProviderId } from '../../../types/onlineMusic';
 import type { LibraryCollectionDescriptor } from '../../core/collection/collection.contract';
+import { canShowHomeExplore } from '../../core/home/homeSources';
 import type { LibraryHomeOnlineSource } from '../../core/home/homeModel.contract';
 import type { LibraryAccountController } from '../../core/account/account.contract';
 import type { LibraryDeclaredActions } from '../../core/suite/suite.contract';
@@ -36,7 +37,7 @@ import { availableLocalTabLabel, onlineWallHint } from './bravaisEmptyWallHint';
 //   只有播放记录被纠正（旧的 MV 记录换成正式版）时再读一次。
 // - 缝：标题与面包屑是「探索」，元数据行是平台；读取中 / 读不到 / 空页的说明进状态行（墙上有本机的两组时照样说）；
 //   「⋯」里有「换一批」。平台声明了探索页的偏好入口时，缝中段（直达入口那一列，在线页签原本是空的）多一个「偏好设置」。
-// - 账户：与另外几个在线页签同一套（未登录、解析中时墙空着，缝里说原因；未登录时墙面上有背景说明，bravaisEmptyWallHint）。
+// - 账户：支持匿名浏览的平台未登录时也显示公开探索；登录入口照常保留。
 // 这个组件只渲染 null。
 
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -66,7 +67,7 @@ const BravaisHomeExplore: React.FC<{
     onOpenGridView: (collection: LibraryCollectionDescriptor) => void;
 }> = ({ chrome, online, account: accountController, isInteractive, declaredActions, playback, onPlaySong, onOpenGridView }) => {
     const { t, i18n } = useTranslation();
-    const isOn = online.accountView === 'authenticated' && online.canUseExplore;
+    const isOn = canShowHomeExplore(online);
     const providerId = online.providerId as OnlineProviderId;
     const accountId = String(online.user?.id ?? '');
     // 与网格的探索页（ExploreSurface）同一个页键：换平台、账户或语言就是另一页。
@@ -146,19 +147,21 @@ const BravaisHomeExplore: React.FC<{
     }, []);
 
     const accountSeam = useBravaisHomeAccount(accountController, online);
-    const status = online.accountView === 'guest'
-        ? (online.needsRelogin ? t('status.loginExpired') : undefined)
+    // 平台这一页的状态：墙上只有本机的两组时也要说，空页只在墙上什么也没有时说。
+    const exploreStatus = isOn
+        ? !feed || feed.status === 'loading'
+            ? t('playlist.loading')
+            : feed.status === 'error'
+                ? t('home.exploreFailed')
+                : items.length > 0 ? undefined : t('home.exploreEmpty')
         : online.accountView === 'resolving'
             ? t('home.loadingLibrary')
-            // 无账户的平台：与网格对同一状态的说法相同（OnlineProviderAccountlessPanel 的标题）。
             : online.accountView === 'accountless'
                 ? t('home.accountlessTitle', { provider: online.providerLabel })
-                // 平台这一页的状态：墙上只有本机的两组时也要说（和网格探索页在两组下面说一样），空页只在墙上什么也没有时说。
-                : !feed || feed.status === 'loading'
-                    ? t('playlist.loading')
-                    : feed.status === 'error'
-                        ? t('home.exploreFailed')
-                        : items.length > 0 ? undefined : t('home.exploreEmpty');
+                : undefined;
+    const status = online.accountView === 'guest' && online.needsRelogin
+        ? [exploreStatus, t('status.loginExpired')].filter(Boolean).join(' · ')
+        : exploreStatus;
     const refreshTool = useMemo<BravaisHomeTool | null>(() => (isOn ? {
         id: 'refresh-explore',
         label: t('home.exploreRefresh'),
@@ -198,8 +201,8 @@ const BravaisHomeExplore: React.FC<{
     const localTab = availableLocalTabLabel(chrome.tabs);
     const { accountView, needsRelogin, providerLabel } = online;
     const wallHint = useMemo(
-        () => onlineWallHint({ accountView, needsRelogin, providerLabel }, localTab, t),
-        [accountView, localTab, needsRelogin, providerLabel, t],
+        () => isOn ? undefined : onlineWallHint({ accountView, needsRelogin, providerLabel }, localTab, t),
+        [accountView, isOn, localTab, needsRelogin, providerLabel, t],
     );
     const wallRules = useMemo(() => ({
         filterKey: 'explore',

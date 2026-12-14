@@ -7,6 +7,7 @@ import { useCollectionNavigationStore } from '../../stores/useCollectionNavigati
 import { useOnlineProviderAccountStore } from '../../stores/useOnlineProviderAccountStore';
 import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import { clearPrefetchRuntime, refreshPrefetchAfterQueueEdit } from '../../services/prefetchService';
+import { isCeruPlaybackRequired } from '../../services/onlineMusic/ceru/ceruClient';
 import { getOnlineProviderIdForSong } from '../../utils/appPlaybackGuards';
 import { dropPlaysOfProvider, replaceShownSong } from '../../components/app/playback/currentSong';
 import { notePersonalFmEnded } from '../../components/app/playback/personalFmEndings';
@@ -16,7 +17,7 @@ import { leaveHifiRoute } from '../../services/hifi/hifiPlayback';
 // src/library/app/createLibraryAccountPort.ts
 // 在线账户 controller 的播放器端口（照 createLibraryHomePort 的做法）。播放、歌词、上报、红心都按歌曲自己的平台走，
 // 一个队列里可以混着几个平台、本地与 Navidrome 的歌：切到别的平台只放下跟着当前平台走的私人 FM 与集合导航，
-// 退出一个平台只把它自己的歌移出去（正在放的是它的就停下）。
+// 平台负责音频时，退出只移出它自己的歌；私人音源播放与平台账户无关，不动队列。
 // 播放器的 DOM 与 automix 句柄只有 App 持有，经 getHost 现读；播放状态读写都走 usePlaybackStore 的最新值。
 
 /** App 持有、端口按调用现读的播放器句柄。 */
@@ -33,8 +34,9 @@ const belongsTo = (providerId: OnlineProviderId) => (song: SongResult | null): b
     getOnlineProviderIdForSong(song) === providerId
 );
 
-/** 播放器里有没有这个平台的歌：正在放的那首，或者队列里的。 */
+/** 退出账户是否会影响当前播放或队列里的歌。 */
 export const playerHoldsSongsOf = (providerId: OnlineProviderId): boolean => {
+    if (isCeruPlaybackRequired()) return false;
     const { currentSong, playQueue } = usePlaybackStore.getState();
     const ofProvider = belongsTo(providerId);
     return ofProvider(currentSong) || playQueue.some(ofProvider);
@@ -82,21 +84,22 @@ const stopCurrentSong = (host: LibraryAccountSwitchHost, shown: SongResult): voi
 };
 
 /**
- * 退出一个平台：它的歌移出队列，正在放的是它的就停下，别的歌照旧。私人 FM 放的是它的电台（它是当前平台）时一起
+ * 退出一个平台：平台负责音频时才移出它的歌；Ceru 播放和队列不变。私人 FM 放的是它的电台（它是当前平台）时一起
  * 退出；打开着它的集合时收起集合导航。存着的会话跟着改，下次启动不再把它的歌带回来。还在路上的这个平台的播放
  * 作废（dropPlaysOfProvider），别的平台、本地与 Navidrome 的播放照旧。当前歌还在时按新队列重新预取。
  */
 export const dropProviderSongs = (host: LibraryAccountSwitchHost, providerId: OnlineProviderId): void => {
     const playback = usePlaybackStore.getState();
+    const keepPlayback = isCeruPlaybackRequired();
     const ofProvider = belongsTo(providerId);
     // The song that plays on when it is this platform's, for stopCurrentSong.
-    const stopped = ofProvider(playback.currentSong) ? playback.currentSong : null;
+    const stopped = !keepPlayback && ofProvider(playback.currentSong) ? playback.currentSong : null;
     const stopsCurrent = stopped !== null;
     const previousQueue = playback.playQueue;
-    const remaining = previousQueue.filter(song => !ofProvider(song));
+    const remaining = keepPlayback ? previousQueue : previousQueue.filter(song => !ofProvider(song));
     const removed = previousQueue.length - remaining.length;
     // A play of this platform still on its way would show its song and write its queue back.
-    dropPlaysOfProvider(providerId);
+    if (!keepPlayback) dropPlaysOfProvider(providerId);
     if (stopped) stopCurrentSong(host, stopped);
     if (removed > 0) playback.setPlayQueue(remaining);
     // Counted also when FM shows off: a play of another platform on its way may have turned it off for now,

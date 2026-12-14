@@ -617,6 +617,21 @@ describe('a sign-out of another platform while a play was on its way', () => {
         setPlayQueue(previous => previous.filter(song => song !== signedOut));
     };
 
+    it('does not touch Ceru playback or its queue when a platform account signs out', () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        try {
+            const host = {
+                automixRef: { current: null }, audioRef: { current: null }, shouldAutoPlay: { current: false },
+                setLyrics: vi.fn(), setIsLyricsLoading: vi.fn(),
+            };
+            playerWith([signedOut, a], signedOut);
+            dropProviderSongs(host, 'qq');
+            expect(store().currentSong).toBe(signedOut);
+            expect(keys(store().playQueue)).toEqual(keys([signedOut, a]));
+            expect(host.setLyrics).not.toHaveBeenCalled();
+        } finally { vi.unstubAllEnvs(); }
+    });
+
     it('lands without the signed-out platform songs, though the queue it was given held them', async () => {
         playerWith([signedOut, a, b], a);
         const { queue } = mount();

@@ -20,6 +20,7 @@ vi.mock('@/services/onlineMusic/resourceCache', async importOriginal => ({
     saveSongReplayGain: mocks.saveSongReplayGain,
 }));
 
+const ceru = await import('@/services/onlineMusic/ceru/ceruClient');
 const { omni } = await import('@/services/onlineMusic/omni');
 const { registerOnlineMusicProvider, unregisterOnlineMusicProvider } = await import('@/services/onlineMusic/providerRegistry');
 
@@ -58,6 +59,9 @@ describe('omni.getAudioSource when the provider refuses', () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
         unregisterOnlineMusicProvider(providerId);
     });
 
@@ -89,6 +93,41 @@ describe('omni.getAudioSource when the provider refuses', () => {
         mocks.applyOmniAudioHook.mockResolvedValueOnce({ url: '', fetchedAt: 1, quality: 'high' });
 
         await expect(omni.getAudioSource(song, 'high')).rejects.toBe(refusal);
+    });
+
+    it('reserves the private source for playback and never tries the platform or hook on failure', async () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        vi.stubGlobal('window', {});
+        const failure = new OnlineProviderError('not-playable', 'Ceru had no audio');
+        const resolvePrivate = vi.spyOn(ceru, 'resolveCeruAudio').mockRejectedValue(failure);
+        await expect(omni.getAudioSource(song, 'master', 'prefetch')).resolves.toBeNull();
+        expect(resolvePrivate).not.toHaveBeenCalled();
+        await expect(omni.getAudioSource(song, 'master')).rejects.toBe(failure);
+        expect(resolvePrivate).toHaveBeenCalledWith(providerId, '1', 'master');
+        expect(getAudioSource).not.toHaveBeenCalled();
+        expect(mocks.applyOmniAudioHook).not.toHaveBeenCalled();
+    });
+
+    it('does not switch to the platform when the Ceru status check fails', async () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        vi.stubGlobal('window', {});
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+        await expect(omni.getAudioSource(song, 'master')).rejects.toMatchObject({ httpStatus: 503 });
+        expect(getAudioSource).not.toHaveBeenCalled();
+        expect(mocks.applyOmniAudioHook).not.toHaveBeenCalled();
+    });
+
+    it('does not ask the original platform when Ceru returns no audio or rejects the request', async () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        vi.stubGlobal('window', {});
+        const fetch = vi.fn().mockImplementation((path: string) => path === '/api/ceru/session'
+            ? Response.json({ configured: true, authenticated: true, providers: [providerId] })
+            : Response.json({ error: 'no-audio' }, { status: 404 }));
+        vi.stubGlobal('fetch', fetch);
+        await expect(omni.getAudioSource(song, 'master')).rejects.toMatchObject({ httpStatus: 404 });
+        expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/ceru/session', '/api/ceru/resolve']);
+        expect(getAudioSource).not.toHaveBeenCalled();
+        expect(mocks.applyOmniAudioHook).not.toHaveBeenCalled();
     });
 
     it('still saves ReplayGain and runs the hook on success', async () => {

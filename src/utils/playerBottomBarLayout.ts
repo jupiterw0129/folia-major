@@ -94,7 +94,8 @@ export type BottomLayout = 'compact' | 'desktop';
 /**
  * 按窗口宽度定底部布局，带迟滞：944–975 之间沿用上一档。prev 为空（第一次判断）时按 960 一刀切。
  */
-export const resolveBottomLayout = (viewportWidthPx: number, prev: BottomLayout | null): BottomLayout => {
+export const resolveBottomLayout = (viewportWidthPx: number, prev: BottomLayout | null, legacyLayout = false): BottomLayout => {
+    if (legacyLayout) return 'desktop';
     if (!Number.isFinite(viewportWidthPx) || viewportWidthPx <= 0) {
         return prev ?? 'desktop';
     }

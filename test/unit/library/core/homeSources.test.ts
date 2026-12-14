@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { OmniProviderCapabilities, ProviderAccountSummary, ProviderCollection } from '@/types/onlineMusic';
 import {
+    canShowHomeExplore,
     cycleIndex,
     homeScanPercent,
     isHomeImportBusy,
@@ -93,6 +94,30 @@ describe('resolveHomeOnlineSource', () => {
         expect(source({ provider: summary({ status: 'anonymous' }), platformAvailable: true }).accountView).toBe('guest');
         expect(source({ provider: summary({ requiresAccount: false } as Partial<ProviderAccountSummary>) }).accountView).toBe('accountless');
         expect(source({ provider: summary({ error: 'auth-required' } as Partial<ProviderAccountSummary>) }).needsRelogin).toBe(true);
+    });
+});
+
+describe('home explore access', () => {
+    const capabilities = { ...ALL, explore: true };
+    const anonymous = summary({ status: 'anonymous', canBrowseAnonymously: true });
+
+    it('allows public exploration without changing the guest account view', () => {
+        const online = source({ provider: anonymous, capabilities });
+        expect(canShowHomeExplore(online)).toBe(true);
+        expect(online.accountView).toBe('guest');
+        expect(online.user).toBeNull();
+    });
+
+    it('keeps exploration available to signed-in users even without anonymous browsing', () => {
+        const online = source({ providerId: 'netease', fallbackUser: { id: 'u', nickname: 'User' }, capabilities });
+        expect(canShowHomeExplore(online)).toBe(true);
+    });
+
+    it('preserves existing gates for unsupported providers and accounts still being resolved', () => {
+        expect(canShowHomeExplore(source({ provider: summary({ status: 'anonymous' }), capabilities }))).toBe(false);
+        expect(canShowHomeExplore(source({ provider: anonymous }))).toBe(false);
+        expect(canShowHomeExplore(source({ provider: { ...anonymous, requiresAccount: false }, capabilities }))).toBe(false);
+        expect(canShowHomeExplore(source({ provider: { ...anonymous, status: 'unknown' }, capabilities }))).toBe(false);
     });
 });
 

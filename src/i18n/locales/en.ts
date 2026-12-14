@@ -1,7 +1,7 @@
 
 
 export default {
-  "privateSource": {"title":"Private source","active":"Private source enabled","description":"Enter your personal passphrase to enable Ceru resolution for 8 hours. This applies to newly resolved tracks; cached audio is unchanged.","connected":"Ceru resolves supported tracks. Other platforms keep their usual source. Disable to use platform audio again.","passphrase":"Personal passphrase","connect":"Authorize and enable","disconnect":"Disable private source","wait":"Please wait…","error":"Authorization or connection failed. Check your passphrase and retry."},
+  "privateSource": {"browse":"Browse this source","platform":"Catalogue source","platformNote":"Choose NetEase, QQ or another platform without signing in. Home and subsequent searches use this catalogue; the private source resolves playback. Queued songs keep their original source.","platformError":"Could not switch the source. Please retry.","title":"Private source","active":"Private source authorized","description":"Enter the personal passphrase to authorize this browser. No music-platform sign-in is required.","connected":"Online playback uses Ceru only (NetEase, QQ and Kugou). Disconnecting requires the passphrase again before you can play.","passphrase":"Personal passphrase","connect":"Authorize","disconnect":"Disconnect private source","wait":"Please wait…","error":"Authorization or connection failed. Check your passphrase and retry.","authorizationNeeded":"Private source needs authorization","noteAuthorize":"Select the key in the top right and enter the personal passphrase.","unsupported":"This platform is not supported by the private source","rateLimited":"The private source is rate-limited. Try again in {{seconds}} seconds.","upstreamAuth":"The source service denied access","upstreamServer":"The source service returned an error","upstreamRequest":"The website could not reach the source service","upstreamResponse":"The source returned an unusable response","gatewayError":"The private source could not resolve playback","noteCheckSourceKey":"Check the server’s source API key, not the website passphrase."},
   "appleMusic": {
     "libraryPlaylistName": "All songs"
   },
@@ -1636,6 +1636,7 @@ export default {
     "qualityUltra": "Ultra High",
     "qualityLossless": "Lossless",
     "qualityHires": "Hi-Res",
+    "qualityMaster": "Master",
     "vipOnly": "VIP Only"
   },
   "playlist": {

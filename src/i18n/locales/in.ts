@@ -1,7 +1,7 @@
 
 
 export default {
-  "privateSource": {"title":"Sumber pribadi","active":"Sumber pribadi aktif","description":"Masukkan frasa sandi pribadi untuk mengaktifkan Ceru selama 8 jam. Berlaku untuk trek baru; cache audio tidak berubah.","connected":"Ceru menangani trek yang didukung. Platform lain tetap memakai sumber biasa. Nonaktifkan untuk memakai audio platform.","passphrase":"Frasa sandi pribadi","connect":"Otorisasi dan aktifkan","disconnect":"Nonaktifkan sumber pribadi","wait":"Harap tunggu…","error":"Otorisasi atau koneksi gagal. Periksa frasa sandi lalu coba lagi."},
+  "privateSource": {"browse":"Jelajahi sumber ini","platform":"Sumber katalog","platformNote":"Pilih NetEase, QQ, atau platform lain tanpa masuk. Beranda dan pencarian berikutnya memakai katalog ini; sumber pribadi menyediakan tautan putar. Lagu dalam antrean tetap memakai sumber asalnya.","platformError":"Tidak dapat mengganti sumber. Coba lagi.","title":"Sumber pribadi","active":"Sumber pribadi diotorisasi","description":"Masukkan frasa sandi untuk mengotorisasi peramban ini. Tidak perlu masuk ke platform musik.","connected":"Pemutaran daring hanya memakai Ceru (NetEase, QQ, dan Kugou). Jika diputus, masukkan kembali frasa sandi untuk memutar.","passphrase":"Frasa sandi pribadi","connect":"Otorisasi","disconnect":"Putuskan otorisasi","wait":"Harap tunggu…","error":"Otorisasi atau koneksi gagal. Periksa frasa sandi lalu coba lagi.","authorizationNeeded":"Sumber pribadi memerlukan otorisasi","noteAuthorize":"Pilih ikon kunci di kanan atas dan masukkan frasa sandi pribadi.","unsupported":"Platform ini tidak didukung sumber pribadi","rateLimited":"Permintaan ke sumber pribadi dibatasi. Coba lagi dalam {{seconds}} detik.","upstreamAuth":"Layanan sumber menolak akses","upstreamServer":"Layanan sumber mengalami gangguan","upstreamRequest":"Situs tidak dapat menjangkau layanan sumber","upstreamResponse":"Respons sumber tidak dapat digunakan","gatewayError":"Sumber pribadi gagal mendapatkan tautan putar","noteCheckSourceKey":"Periksa kunci API sumber di server, bukan frasa sandi situs."},
   "appleMusic": {
     "libraryPlaylistName": "Semua lagu"
   },
@@ -1636,6 +1636,7 @@ export default {
     "qualityUltra": "Ultra Tinggi",
     "qualityLossless": "Lossless",
     "qualityHires": "Hi-Res",
+    "qualityMaster": "Master",
     "vipOnly": "Hanya VIP"
   },
   "playlist": {

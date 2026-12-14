@@ -1,7 +1,7 @@
 import { DEFAULT_PERSONAL_FM_CATALOG } from './fmModes';
 import type { PersonalFmCatalog } from '../../types/personalFm';
 import type { SongResult, UnifiedSong } from '../../types';
-import { getCeruSession, setCeruSession, resolveCeruAudio } from './ceru/ceruClient';
+import { getCeruSession, setCeruSession, resolveCeruAudio, isCeruPlaybackRequired, getCeruAudioQualityLevels, subscribeCeruSession } from './ceru/ceruClient';
 import type {
     AudioQualityPreference,
     DailyStyleGroup,
@@ -102,7 +102,7 @@ import type { AccountReadOutcome, AccountReadReason } from './account/accountRea
 type PageInput = { limit: number; offset: number };
 
 // The quality levels, lowest first.
-const AUDIO_QUALITY_LEVELS: readonly AudioQualityPreference[] = ['standard', 'high', 'ultra', 'lossless', 'hires'];
+const AUDIO_QUALITY_LEVELS: readonly AudioQualityPreference[] = ['standard', 'high', 'ultra', 'lossless', 'hires', 'master'];
 // A provider that lists none of its own tells these four apart. 'ultra' is not among them: it
 // is a level only for a provider that lists it, so no other provider is ever asked at it.
 const UNLISTED_AUDIO_QUALITY_LEVELS: readonly AudioQualityPreference[] = ['standard', 'high', 'lossless', 'hires'];
@@ -113,8 +113,7 @@ const audioQualityLevelsOf = (providerId: OmniProviderId): readonly AudioQuality
 // The level a provider is asked for under the stored preference, which is one value for every
 // provider: the preference itself where the provider lists it, else the nearest level it lists
 // at or below (its lowest where it lists none below).
-const audioQualityFor = (providerId: OmniProviderId, preference: AudioQualityPreference): AudioQualityPreference => {
-    const levels = audioQualityLevelsOf(providerId);
+const audioQualityFor = (providerId: OmniProviderId, preference: AudioQualityPreference, levels = audioQualityLevelsOf(providerId)): AudioQualityPreference => {
     const rank = AUDIO_QUALITY_LEVELS.indexOf(preference);
     return [...levels].reverse().find(level => AUDIO_QUALITY_LEVELS.indexOf(level) <= rank) ?? levels[0];
 };
@@ -127,7 +126,7 @@ const audioQualityFor = (providerId: OmniProviderId, preference: AudioQualityPre
 // pass, or its own request). In memory and bounded; a URL that has dropped out is of an unknown
 // level and not known to be a clip.
 const AUDIO_SOURCE_LEVEL_LIMIT = 200;
-type HandedOutAudioSource = { level: AudioQualityPreference; preview: boolean; clipStartMs?: number };
+type HandedOutAudioSource = { level?: AudioQualityPreference; preview: boolean; clipStartMs?: number };
 const audioSourceLevels = new Map<string, HandedOutAudioSource>();
 let audioSourceMetadataVersion = 0;
 // One spelling per URL: the form playback holds (`toSafePlaybackUrl`), written as the URL parser
@@ -513,6 +512,11 @@ export const PLAYLIST_ADD_BATCH = 50;
 
 export const omni = {
     getPrivateSourceSession: getCeruSession,
+    canUsePrivateSource: (providerId: OmniProviderId): boolean => (
+        isCeruPlaybackRequired() && getOnlineMusicProvider(providerId)?.supportsPrivateAudioSource === true
+    ),
+    subscribePrivateSourceSession: subscribeCeruSession,
+    hasPrivateAudioSource: (id: OmniProviderId) => Boolean(getCeruAudioQualityLevels(id)),
     setPrivateSourceSession: setCeruSession,
     invalidateActiveRequests(): void {
         activeRequestGeneration += 1;
@@ -542,6 +546,7 @@ export const omni = {
                 shortNameKey: provider.shortNameKey,
                 availability: provider.getAvailability?.() ?? { configured: true },
                 requiresAccount: provider.capabilities.auth,
+                canBrowseAnonymously: omni.canUsePrivateSource(provider.id),
                 status: account?.status || 'unknown',
                 user: account?.user || null,
                 collections: account?.collections || [],
@@ -1115,6 +1120,7 @@ export const omni = {
     },
 
     canPlaySong(song: SongResult): boolean {
+        if (isCeruPlaybackRequired()) return getPlaybackSourceRef(song).kind === 'online';
         const provider = getOnlineMusicProviderForSong(song);
         return Boolean(provider?.playback) || (canPlaySongExternally(song) && provider?.externalPlayback?.canPlay?.(song) !== false);
     },
@@ -1122,11 +1128,12 @@ export const omni = {
     // A provider whose audio plays in a player of its own outside this app: the app steers that
     // player and follows its clock; no URL ever comes back.
     canPlayExternally(song: SongResult): boolean {
-        return canPlaySongExternally(song);
+        return !isCeruPlaybackRequired() && canPlaySongExternally(song);
     },
 
     async playSongExternally(song: SongResult, startSec = 0): Promise<void> {
         const provider = providerForSong(song);
+        if (isCeruPlaybackRequired()) return unsupported(provider.id, 'externalPlayback');
         if (!providerSupports(provider, 'externalPlayback') || !provider.externalPlayback) {
             return unsupported(provider.id, 'externalPlayback');
         }
@@ -1196,22 +1203,25 @@ export const omni = {
     // standard, high, lossless and hires without it): the ones the quality option shows for it.
     // Read anew on every call: a provider's list may change with its account.
     getAudioQualityLevels(providerId: OmniProviderId): readonly AudioQualityPreference[] {
-        return audioQualityLevelsOf(providerId);
+        return getCeruAudioQualityLevels(providerId) ?? audioQualityLevelsOf(providerId);
     },
 
     // The level `preference` means to a provider: the one the quality option lights, and the one
     // `getAudioSource` asks the provider for.
     resolveAudioQuality(providerId: OmniProviderId, preference: AudioQualityPreference): AudioQualityPreference {
-        return audioQualityFor(providerId, preference);
+        return audioQualityFor(providerId, preference, omni.getAudioQualityLevels(providerId));
     },
 
-    async getAudioSource(song: SongResult, quality: AudioQualityPreference): Promise<OmniAudioSource | null> {
-        const provider = providerForSong(song);
+    async getAudioSource(song: SongResult, quality: AudioQualityPreference, purpose: 'playback' | 'prefetch' = 'playback'): Promise<OmniAudioSource | null> {
         const ref = getPlaybackSourceRef(song);
-        if (ref.kind === 'online') {
-            const custom = await resolveCeruAudio(ref.providerId, String(ref.mediaId), quality);
-            if (custom) return custom;
+        if (ref.kind === 'online' && isCeruPlaybackRequired()) {
+            // Playback alone spends private resolver quota; neither the provider nor its audio hook is a fallback.
+            if (purpose === 'prefetch') return null;
+            const source = await resolveCeruAudio(ref.providerId, String(ref.mediaId), quality);
+            noteAudioSourceLevel(source.url, { level: source.quality, preview: false });
+            return source;
         }
+        const provider = providerForSong(song);
         const level = audioQualityFor(provider.id, quality);
         let source: OmniAudioSource | null;
         try {
@@ -1238,7 +1248,7 @@ export const omni = {
         const listed = provider.playback?.audioQualityLevels;
         if (source?.url) {
             noteAudioSourceLevel(source.url, {
-                level: listed?.includes(source.quality) ? source.quality : level,
+                level: source.quality && (listed?.includes(source.quality) ? source.quality : level),
                 preview: Boolean(source.preview),
                 ...(source.preview && Number.isFinite(source.clipStartMs) && source.clipStartMs! > 0
                     ? { clipStartMs: source.clipStartMs } : {}),

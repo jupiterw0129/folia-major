@@ -212,6 +212,20 @@ describe('the main snapshot', () => {
     });
 });
 
+describe('leaving the stage back to private online playback', () => {
+    it('resolves the source again instead of replaying the saved address', async () => {
+        vi.stubEnv('VITE_CERU_ONLY', 'true');
+        vi.stubGlobal('window', globalThis.window ?? {});
+        try {
+            playingMain(appleSong, 'web');
+            await roundTrip();
+            expect(env.restoreCalls).toHaveLength(1);
+            expect(env.restoreCalls[0]).toMatchObject({ song: appleSong, stillWanted: true });
+            expect(usePlaybackStore.getState().audioSrc).toBeNull();
+        } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+    });
+});
+
 describe('leaving the stage back to a song mpv was playing', () => {
     it.each([['local', localSong], ['Navidrome', navidromeSong]] as const)(
         'restores the %s song\'s source at mpv\'s position instead of putting back a null address',

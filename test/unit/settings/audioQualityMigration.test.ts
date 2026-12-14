@@ -9,7 +9,14 @@ describe('audio quality migration', () => {
         expect(resolveStoredAudioQuality('high')).toBe('high');
     });
 
-    it.each(['standard', 'lossless', 'hires'] as const)('preserves %s', quality => {
+    it('defaults to master only when no valid preference was saved', () => {
+        expect(resolveStoredAudioQuality(null, true)).toBe('master');
+        expect(resolveStoredAudioQuality('unknown', true)).toBe('master');
+        expect(resolveStoredAudioQuality(null, false)).toBe('high');
+        expect(resolveStoredAudioQuality('unknown', false)).toBe('high');
+    });
+
+    it.each(['standard', 'ultra', 'lossless', 'hires', 'master'] as const)('preserves %s', quality => {
         expect(resolveStoredAudioQuality(quality)).toBe(quality);
     });
 });

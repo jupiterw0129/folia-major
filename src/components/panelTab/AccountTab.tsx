@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { LogOut, RefreshCw, Crown, User as UserIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AudioQualityPreference } from '../../types/onlineMusic';
@@ -17,6 +17,7 @@ import { PanelIconButton } from './shell/PanelIconButton';
 import { PanelRow } from './shell/PanelRow';
 import { shortAccountId } from '../../utils/accountIdDisplay';
 import { PlaybackSignalPathButton } from '../hifi/PlaybackSignalPathButton';
+import { audioQualityLabel } from '../../i18n/audioQuality';
 
 // src/components/panelTab/AccountTab.tsx
 // The panel's account tab: who is signed in on the active platform (or that nobody is, or that the
@@ -33,17 +34,6 @@ interface AccountTabProps {
     isSyncing: boolean;
     onNavigateHome: () => void;
 }
-
-const AUDIO_QUALITY_OPTIONS: Array<{
-    value: AudioQualityPreference;
-    labelKey: string;
-}> = [
-    { value: 'standard', labelKey: 'account.qualityStandard' },
-    { value: 'high', labelKey: 'account.qualityExhigh' },
-    { value: 'ultra', labelKey: 'account.qualityUltra' },
-    { value: 'lossless', labelKey: 'account.qualityLossless' },
-    { value: 'hires', labelKey: 'account.qualityHires' },
-];
 
 const selectLogoutPending = (snapshot: LibraryAccountSnapshot) => snapshot.logout.status === 'pending';
 
@@ -66,8 +56,8 @@ const AccountTab: React.FC<AccountTabProps> = ({
     const canLogout = !logoutPending && canLogoutProvider(activeSummary);
     // Only the levels the active provider tells apart are offered. The stored preference is one
     // value for every provider: where this one does not list it, the level it stands for here is lit.
+    useSyncExternalStore(omni.subscribePrivateSourceSession, () => omni.hasPrivateAudioSource(activeProviderId), () => false);
     const qualityLevels = omni.getAudioQualityLevels(activeProviderId);
-    const qualityOptions = AUDIO_QUALITY_OPTIONS.filter(option => qualityLevels.includes(option.value));
     const litQuality = omni.resolveAudioQuality(activeProviderId, audioQuality);
 
     const handleLogout = () => accountController.logout(activeProviderId);
@@ -130,7 +120,7 @@ const AccountTab: React.FC<AccountTabProps> = ({
                     // The panel sits at the bottom of the window: a list that opens down covers the tab row.
                     preferAbove
                     value={litQuality}
-                    options={qualityOptions.map(option => ({ value: option.value, label: t(option.labelKey) }))}
+                    options={qualityLevels.map(value => ({ value, label: t(audioQualityLabel[value]) }))}
                     // (The lit level is where the stored preference already stands on this provider: choosing it
                     // changes nothing here, and must not lower what is stored for the other providers.)
                     onChange={(quality) => { if (quality !== litQuality) onAudioQualityChange(quality); }}

@@ -10,10 +10,11 @@ import { settlesOnOwnWordTiming } from '../utils/lyrics/ownWordTiming';
 import { createSafeObjectUrl } from '../utils/blobGuards';
 import type { AudioQualityPreference, MediaId, ProviderAudioSource } from '../types/onlineMusic';
 import { omni } from './onlineMusic/omni';
+import { isCeruPlaybackRequired } from './onlineMusic/ceru/ceruClient';
 import { autoRetryDelaysMs, logOnlineFailure, onlineFailureOf, type OnlineFailure } from './onlineMusic/failure/onlineFailureCase';
 import { noteOnlineRequestCooldown, onlineRequestCooldown } from './onlineMusic/failure/onlineRequestCooldown';
 import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
-import { deleteCachedSongAudio, getCachedSongAudioBlob, getCachedSongReplayGain, getSongCacheWithLegacyMigration } from './onlineMusic/resourceCache';
+import { deleteCachedSongAudio, getCachedSongAudioBlob, getCachedSongAudioLevel, getCachedSongReplayGain, getSongCacheWithLegacyMigration } from './onlineMusic/resourceCache';
 import { measureSongAudio, notTheSongWhy } from './wholeSongCheck';
 import { isCachedSongAudioDistrusted } from './playbackRecovery/mediaCacheGuard';
 import { toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
@@ -30,7 +31,7 @@ const COPY_CHECK_CEILING_MS = 300;
 
 export type OnlineAudioSourceResult =
     // `preview`: the URL plays a preview clip of the song, as its provider said (omni notes it).
-    | { kind: 'ok'; audioSrc: string; blobUrl?: string; replayGain?: ReplayGainInfo; preview?: boolean }
+    | { kind: 'ok'; audioSrc: string; blobUrl?: string; replayGain?: ReplayGainInfo; preview?: boolean; quality?: AudioQualityPreference }
     | { kind: 'unavailable'; failure: OnlineFailure };
 
 export interface LoadOnlineAudioSourceOptions {
@@ -59,11 +60,12 @@ export async function loadOnlineSongAudioSource(
     // means for this song's provider, or at an unknown one. A copy of another level is passed
     // over for a URL of the level asked for: the option decides what plays, cached or not.
     const providerId = getOnlineProviderIdForSong(song) ?? undefined;
-    const level = providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined;
+    const usesPrivateSource = Boolean(providerId && isCeruPlaybackRequired());
+    const level = !usesPrivateSource && providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined;
     // A copy that failed to decode earlier in this session, or that the caller passes over, is not
     // read; a copy that cannot be read is logged and passed over: the platform is asked instead.
     const readCopy = async (atLevel?: AudioQualityPreference): Promise<Blob | null> => {
-        if (options.bypassMediaCache || isCachedSongAudioDistrusted(song)) return null;
+        if (usesPrivateSource || options.bypassMediaCache || isCachedSongAudioDistrusted(song)) return null;
         try {
             return await getCachedSongAudioBlob(song, atLevel);
         } catch (error) {
@@ -100,7 +102,8 @@ export async function loadOnlineSongAudioSource(
             replayGain = await getCachedSongReplayGain(song);
             if (replayGain) console.log(`[Cache] ReplayGain recovered for "${song.name}" from the store, not the provider`);
         }
-        return { kind: 'ok' as const, audioSrc: blobUrl, blobUrl, replayGain };
+        const quality = await getCachedSongAudioLevel(song).catch(() => undefined);
+        return { kind: 'ok' as const, audioSrc: blobUrl, blobUrl, replayGain, quality };
     };
     // Where no URL can be had (offline, a sign-in that has ended, a song taken down), the copy that
     // was passed over for its level is what plays: another level is better than no song.
@@ -113,14 +116,16 @@ export async function loadOnlineSongAudioSource(
     const fromCopy = await playCopy(await readCopy(level));
     if (fromCopy) return fromCopy;
 
-    if (prefetched?.audioUrl && prefetched.audioUrl !== 'CACHED_IN_DB' && isUrlValid(prefetched.audioUrlFetchedAt)) {
-        return {
-            kind: 'ok',
-            audioSrc: prefetched.audioUrl,
-            replayGain: song.replayGain ?? prefetched.replayGain,
-            preview: omni.isPreviewAudioSource(prefetched.audioUrl),
-        };
-    }
+    const prefetchedUrl = !usesPrivateSource && prefetched?.audioUrl && prefetched.audioUrl !== 'CACHED_IN_DB' && isUrlValid(prefetched.audioUrlFetchedAt)
+        ? prefetched.audioUrl : undefined;
+    const fromPrefetch = prefetchedUrl ? {
+        kind: 'ok' as const,
+        audioSrc: prefetchedUrl,
+        replayGain: song.replayGain ?? prefetched?.replayGain,
+        preview: omni.isPreviewAudioSource(prefetchedUrl),
+        quality: prefetched?.resolvedAudioQuality,
+    } : null;
+    if (fromPrefetch) return fromPrefetch;
 
     // No address: what went wrong is logged, also where a copy of another level then plays.
     const unavailable = async (failure: OnlineFailure, error?: unknown) => {
@@ -130,34 +135,34 @@ export async function loadOnlineSongAudioSource(
     const sleep = options.retry?.sleep ?? sleepBeforeRetry;
     for (let attempt = 0; ; attempt += 1) {
         // The platform asked to wait and the wait is not over: it is not asked again before then.
-        const cooldown = providerId ? onlineRequestCooldown(providerId, 'play') : null;
-        if (cooldown) {
-            return await unavailable(onlineFailureOf(
-                { operation: 'audio', providerId },
-                { detail: { case: 'retry-later', retryAfterMs: cooldown.remainingMs } },
-            ));
-        }
+        const cooldown = !usesPrivateSource && providerId ? onlineRequestCooldown(providerId, 'play') : null;
         // Read before the request: a transport that is refused may drop the session it had, and
         // read after it, a sign-in that ran out would look like one there never was.
-        const signedOut = providerId ? useOnlineProviderAccountStore.getState().accounts[providerId]?.status === 'anonymous' : false;
+        const signedOut = !usesPrivateSource && providerId ? useOnlineProviderAccountStore.getState().accounts[providerId]?.status === 'anonymous' : false;
         let source: ProviderAudioSource | null = null;
         let thrown: unknown;
         try {
-            source = await omni.getAudioSource(song, audioQuality);
+            if (!cooldown) source = await omni.getAudioSource(song, audioQuality);
         } catch (error) {
             thrown = error ?? new Error('The audio source request failed');
         }
         const url = thrown === undefined ? toPlayableAudioUrl(source?.url) : null;
         if (url) {
             const replayGain = applyOnlineAudioSourceMetadata(song, source?.replayGain).replayGain;
-            updatePrefetchedAudioUrl(song, url, audioQuality, replayGain);
-            return { kind: 'ok', audioSrc: url, replayGain, preview: omni.isPreviewAudioSource(url) };
+            if (!usesPrivateSource) updatePrefetchedAudioUrl(song, url, audioQuality, replayGain, source?.quality);
+            return { kind: 'ok', audioSrc: url, replayGain, preview: omni.isPreviewAudioSource(url), quality: source?.quality };
+        }
+        if (cooldown && thrown === undefined) {
+            return await unavailable(onlineFailureOf(
+                { operation: 'audio', providerId },
+                { detail: { case: 'retry-later', retryAfterMs: cooldown.remainingMs } },
+            ));
         }
         const failure = thrown === undefined
             // A provider (a mod's) that answers null, or an address that may not be played.
             ? onlineFailureOf({ operation: 'audio', providerId, signedOut }, { detail: { case: 'no-audio' } })
             : onlineFailureOf({ operation: 'audio', providerId, signedOut }, { error: thrown });
-        noteOnlineRequestCooldown(failure);
+        if (!usesPrivateSource) noteOnlineRequestCooldown(failure);
 
         const delays = autoRetryDelaysMs(failure);
         const retry = options.retry;

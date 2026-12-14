@@ -113,7 +113,7 @@ const buildProvider = (modId: string, providerId: string, def: FoliumOmniProvide
                     // For the type: a mod's provider lists no levels, so it is never asked at 'ultra',
                     // which is no level of the mod contract (omni asks at 'high' in its place).
                     const source = await timeFoliumMod(modId, `provider ${providerId} getAudioUrl`, () => (
-                        def.getAudioUrl!(toProviderSong(song), quality === 'ultra' ? 'high' : quality)
+                        def.getAudioUrl!(toProviderSong(song), quality === 'ultra' ? 'high' : quality === 'master' ? 'hires' : quality)
                     ));
                     if (!source || typeof source.url !== 'string') return null;
                     return {

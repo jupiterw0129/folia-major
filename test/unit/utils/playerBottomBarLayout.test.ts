@@ -148,6 +148,10 @@ describe('resolveUnscaledSubtitleBarOffset', () => {
 });
 
 describe('resolveBottomLayout (progress-bar v3)', () => {
+    it('keeps the legacy desktop geometry for an upgraded installation', () => {
+        expect(resolveBottomLayout(375, null, true)).toBe('desktop');
+    });
+
     it('splits at 960 when there is no previous layout', () => {
         expect(resolveBottomLayout(959, null)).toBe('compact');
         expect(resolveBottomLayout(960, null)).toBe('desktop');

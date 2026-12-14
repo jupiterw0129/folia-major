@@ -43,8 +43,10 @@ import { errorFields, errorMessage } from '../../../utils/errorText';
 
 // src/services/onlineMusic/qq/qqProvider.ts
 
+const QQ_QUALITY_LEVELS = ['standard', 'high', 'lossless'] as const;
+
 const QQ_QUALITY_FALLBACKS: Record<
-    AudioQualityPreference,
+    typeof QQ_QUALITY_LEVELS[number] | 'ultra',
     Array<{ apiQuality: '128' | '320' | 'flac'; resolvedQuality: AudioQualityPreference }>
 > = {
     standard: [{ apiQuality: '128', resolvedQuality: 'standard' }],
@@ -58,12 +60,6 @@ const QQ_QUALITY_FALLBACKS: Record<
         { apiQuality: '128', resolvedQuality: 'standard' },
     ],
     lossless: [
-        { apiQuality: 'flac', resolvedQuality: 'lossless' },
-        { apiQuality: '320', resolvedQuality: 'high' },
-        { apiQuality: '128', resolvedQuality: 'standard' },
-    ],
-    // The current backend protocol exposes FLAC but no distinct Hi-Res tier.
-    hires: [
         { apiQuality: 'flac', resolvedQuality: 'lossless' },
         { apiQuality: '320', resolvedQuality: 'high' },
         { apiQuality: '128', resolvedQuality: 'standard' },
@@ -384,7 +380,7 @@ const getAudioSource = async (song: SongResult, quality: AudioQualityPreference)
     let likelyCause: 'subscription' | 'region' | undefined;
     // The first request that failed: what is said when no level was answered at all.
     let firstFailure: unknown;
-    const tiers = QQ_QUALITY_FALLBACKS[quality];
+    const tiers = QQ_QUALITY_FALLBACKS[quality === 'master' || quality === 'hires' ? 'lossless' : quality];
     const standardTier = tiers[tiers.length - 1];
     // 标准音质（最后一档）回了空链接：这个账号拿不到整首，更高的档连不上也一样。后端 3.3.3 在原因没确认时
     // 已经替这一档再要过一次（qq-music-api 的 services/auth/playback.js）。
@@ -1048,6 +1044,7 @@ const getArtistAlbums = async (
 
 export const qqProvider: OnlineMusicProvider = {
     id: 'qq',
+    supportsPrivateAudioSource: true,
     displayName: 'QQ Music',
     shortName: 'QQ音乐',
     shortNameKey: 'onlineProviderName.qq',
@@ -1100,7 +1097,7 @@ export const qqProvider: OnlineMusicProvider = {
         searchAlbums: (query, limit, offset) => searchQqCollections('album', query, limit, offset),
         searchPlaylists: (query, limit, offset) => searchQqCollections('playlist', query, limit, offset),
     },
-    playback: { getSongDetail: getQqSongDetailById, getSongDetails: getQqSongDetails, songDetailsPerRequest: QQ_SONG_DETAILS_PER_REQUEST, getAudioSource },
+    playback: { audioQualityLevels: QQ_QUALITY_LEVELS, getSongDetail: getQqSongDetailById, getSongDetails: getQqSongDetails, songDetailsPerRequest: QQ_SONG_DETAILS_PER_REQUEST, getAudioSource },
     lyrics: { getLyrics, getSearchAlias: getQqLyricSearchAlias },
     auth: {
         getLoginTexts: () => ({

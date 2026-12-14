@@ -3,11 +3,12 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'reac
 import type { MotionValue } from 'framer-motion';
 import { LyricParserFactory } from '../../../utils/lyrics/LyricParserFactory';
 import { getFromCache, removeFromCache, saveToCache } from '../../../services/db';
+import { isCeruPlaybackRequired } from '../../../services/onlineMusic/ceru/ceruClient';
 import { NowPlayingProvider } from '../../../services/nowPlayingProvider';
 import { usePlayerCapSource } from '../../../hooks/usePlayerCapSource';
 import { findLatestActiveLineIndex, hasRenderableLyrics } from '../../../utils/appPlaybackHelpers';
 import { buildStageEntryKey, getStageLyricsSessionTimeline, getStageLyricsTimelineBounds, latestStageLyricsClock, stageLyricsClockTimeSec, withLatestStageLyricsClock } from '../../../utils/appStageHelpers';
-import { getPlaybackSongKey, isLocalPlaybackSong, isNavidromePlaybackSong, isStagePlaybackSong } from '../../../utils/appPlaybackGuards';
+import { getPlaybackSongKey, isLocalPlaybackSong, isNavidromePlaybackSong, isOnlinePlaybackSong, isStagePlaybackSong } from '../../../utils/appPlaybackGuards';
 import {
     buildNowPlayingContentLoadKey,
     clampNowPlayingTimeSec,
@@ -250,8 +251,9 @@ export function useStagePlaybackController({
         const external = snapshot?.route === 'external';
         const restoresSource = Boolean(
             snapshot && song
-            && (isLocalPlaybackSong(song) || isNavidromePlaybackSong(song))
-            && (snapshot.route === 'hifi' || !snapshot.audioSrc),
+            && ((isCeruPlaybackRequired() && isOnlinePlaybackSong(song))
+                || ((isLocalPlaybackSong(song) || isNavidromePlaybackSong(song))
+                    && (snapshot.route === 'hifi' || !snapshot.audioSrc))),
         );
         pendingResumeTimeRef.current = snapshot ? Math.max(0, snapshot.currentTime) : null;
         shouldAutoPlayRef.current = !external && snapshot?.playerState === PlayerState.PLAYING;

@@ -1,5 +1,7 @@
 # Project Skills
 
+个人站点升级或部署前，先读 `docs/personalization.md`，保留其中的定制契约，并运行 `node dev/checkPersonalization.mjs`。不能用上游整目录覆盖未归档的个人改动。
+
 本仓库的项目规则按 skill 组织。这里放整个项目统一的开发规范和 skill 索引，细节在各 skill 里。
 
 使用方式：

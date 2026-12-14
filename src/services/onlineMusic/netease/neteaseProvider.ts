@@ -44,9 +44,12 @@ export const toNeteaseId = (id: MediaId): number => {
 // How many ids one `/song/detail` request of `playback.getSongDetails` carries.
 export const NETEASE_SONG_DETAIL_BATCH = 50;
 
+const NETEASE_QUALITY_LEVELS = ['standard', 'high', 'lossless', 'hires', 'master'] as const;
+
 const mapQuality = (quality: AudioQualityPreference): string => {
     if (quality === 'standard') return 'standard';
     if (quality === 'high') return 'exhigh';
+    if (quality === 'master') return 'jymaster';
     return quality;
 };
 
@@ -374,6 +377,7 @@ const getLyrics = async (
 
 export const neteaseProvider: OnlineMusicProvider = {
     id: 'netease',
+    supportsPrivateAudioSource: true,
     displayName: 'NetEase Cloud Music',
     shortName: '网易云',
     shortNameKey: 'onlineProviderName.netease',
@@ -417,6 +421,10 @@ export const neteaseProvider: OnlineMusicProvider = {
     search: {
         async searchSongs(query, limit, offset) {
             const response = await neteaseApi.cloudSearch(query, limit, offset);
+            if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'search');
+            if (!response.result || typeof response.result !== 'object' || Array.isArray(response.result)) {
+                throw new OnlineProviderError('unavailable', 'NetEase returned an invalid search response', 'netease');
+            }
             const items = (response.result?.songs || []).map(normalizeNeteaseSong);
             const total = Number(response.result?.songCount || items.length);
             return { items, total, hasMore: offset + items.length < total, nextOffset: offset + items.length };
@@ -424,18 +432,27 @@ export const neteaseProvider: OnlineMusicProvider = {
         // 专辑和歌单的条目与 `/album`、`/playlist/detail` 读到的同一套字段（2026-10-31 实测），按同样的规则正规化。
         async searchAlbums(query, limit, offset) {
             const response = await neteaseApi.cloudSearch(query, limit, offset, 10);
+            if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'search');
+            if (!response.result || typeof response.result !== 'object' || Array.isArray(response.result)) {
+                throw new OnlineProviderError('unavailable', 'NetEase returned an invalid search response', 'netease');
+            }
             const items = (response.result?.albums || []).map((raw: any) => normalizeCollection(raw, 'album'));
             const total = Number(response.result?.albumCount || items.length);
             return { items, total, hasMore: items.length > 0 && offset + items.length < total, nextOffset: offset + items.length };
         },
         async searchPlaylists(query, limit, offset) {
             const response = await neteaseApi.cloudSearch(query, limit, offset, 1000);
+            if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'search');
+            if (!response.result || typeof response.result !== 'object' || Array.isArray(response.result)) {
+                throw new OnlineProviderError('unavailable', 'NetEase returned an invalid search response', 'netease');
+            }
             const items = (response.result?.playlists || []).map((raw: any) => normalizeCollection(raw, 'playlist'));
             const total = Number(response.result?.playlistCount || items.length);
             return { items, total, hasMore: items.length > 0 && offset + items.length < total, nextOffset: offset + items.length };
         },
     },
     playback: {
+        audioQualityLevels: NETEASE_QUALITY_LEVELS,
         async getSongDetail(id) {
             const response = await neteaseApi.getSongDetail(toNeteaseId(id));
             const raw = response?.songs?.[0];
@@ -466,11 +483,20 @@ export const neteaseProvider: OnlineMusicProvider = {
         },
         songDetailsPerRequest: NETEASE_SONG_DETAIL_BATCH,
         async getAudioSource(song, quality) {
-            const response = await neteaseApi.getSongUrl(toNeteaseId(song.id), mapQuality(quality));
-            if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'the song URL');
-            const raw = response?.data?.[0];
+            // Only retry a missing quality, not a refused request or a network error.
+            const candidates = quality === 'master' ? [...NETEASE_QUALITY_LEVELS].reverse() : [quality];
+            let candidate: AudioQualityPreference = quality;
+            let raw: { url?: string; code?: number; fee?: number; level?: string; freeTrialInfo?: unknown; gain?: unknown } | undefined;
+            for (candidate of candidates) {
+                const response = await neteaseApi.getSongUrl(toNeteaseId(song.id), mapQuality(candidate));
+                if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'the song URL');
+                raw = response?.data?.[0];
+                if (raw?.url) break;
+                if (Number(raw?.code) === -110) break;
+            }
             const rawUrl = raw?.url;
             if (!rawUrl) throw neteaseNoUrlError(raw?.code, raw?.fee);
+            const resolvedQuality = NETEASE_QUALITY_LEVELS.find(level => mapQuality(level) === raw?.level);
             // 这个账号只能听一段试听（会员歌曲）：网易云给的是那一段的地址，freeTrialInfo 里是它在整首里的起止。
             // 地址照给，标成试听：播放照放并提示，缓存不收它（wholeSongCheck.ts）。
             // 只认一个对象。上游的两条解锁路都写成别的，那是整首：server.js 的通用解锁写 JS 的 null，
@@ -480,7 +506,7 @@ export const neteaseProvider: OnlineMusicProvider = {
             return {
                 url: String(rawUrl).replace(/^http:/, 'https:'),
                 fetchedAt: Date.now(),
-                quality,
+                quality: resolvedQuality ?? (candidate === 'master' ? undefined : candidate),
                 ...(preview ? { preview } : {}),
                 ...(trackGain === undefined ? {} : { replayGain: { trackGain } }),
             };

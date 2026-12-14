@@ -1,3 +1,4 @@
+import { CATALOGUE_PREFIX, handleCatalogue } from './netease/catalogue';
 import { Buffer } from "buffer";
 import { handleGenerateTheme } from "./generate-theme.ts";
 import { handleGenerateOpenAITheme } from "./generate-theme_openai.ts";
@@ -34,6 +35,7 @@ type Env = {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith(`${CATALOGUE_PREFIX}/`)) return handleCatalogue(request);
     if (url.pathname.startsWith('/api/ceru/')) return handleCeru(request, env);
 
     if (url.pathname === "/api/generate-theme") {

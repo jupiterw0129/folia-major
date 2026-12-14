@@ -18,7 +18,7 @@ import { hasExploreWallEntries } from '../../../../components/app/lattice/explor
 import type { ProviderCollection, ProviderUser } from '../../../../types/onlineMusic';
 import { useThemeSettingsStore } from '../../../../stores/useThemeSettingsStore';
 import type { LatticeSource } from '../../../../stores/useAppViewStore';
-import { useExploreFeedStore } from '../../../../stores/useExploreFeedStore';
+import { explorePageKey, useExploreFeedStore } from '../../../../stores/useExploreFeedStore';
 import { countRender } from '../../../../dev/renderCount';
 import type { LibraryAccountController } from '../../../core/account/account.contract';
 import type { LibraryDirectoryBatchController } from '../../../core/directory/directory.contract';
@@ -31,7 +31,7 @@ import { useLibraryHomeOnline } from '../../../core/home/online/useLibraryHomeOn
 import { useLibraryHomeActions } from '../../../core/home/useLibraryHomeActions';
 import { useLibraryHomeDirectory } from '../../../core/home/useLibraryHomeDirectory';
 import { useLibraryHomeListRegistration, useLibraryHomeTabsRegistration } from '../../../core/home/useLibraryHomeSurfaceRegistration';
-import { cycleIndex } from '../../../core/home/homeSources';
+import { canShowHomeExplore, cycleIndex } from '../../../core/home/homeSources';
 import HomeSearchHistory from './HomeSearchHistory';
 import { useUpdateIndicator } from '../../../../hooks/useUpdateIndicator';
 
@@ -188,8 +188,9 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         && activeAccountView !== 'guest';
     // On the explore tab the wall (队列拼贴) shows the page's entries, not the play queue: it is
     // offered there once the page has an entry to show, with or without a song on the player.
-    const opensExploreWall = homeViewTab === 'explore' && online.canUseExplore;
-    const hasExploreWall = useExploreFeedStore(state => opensExploreWall && hasExploreWallEntries(state.feed));
+    const showExplore = homeViewTab === 'explore' && canShowHomeExplore(online);
+    const exploreKey = explorePageKey(activeProviderId, String(activeUser?.id ?? ''), i18n.language);
+    const hasExploreWall = useExploreFeedStore(state => showExplore && state.key === exploreKey && hasExploreWallEntries(state.feed));
 
     const [focusedIndex, setFocusedIndex] = useState(0);
     const gridRootRef = useRef<HTMLDivElement>(null);
@@ -452,12 +453,12 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                     已经有五个内容 tab，多一个常驻文字就把胶囊撑得太长。点击始终直达。
                                     在「探索」页签上它打开的是同一面墙，铺的是探索页的条目（探索拼贴）：
                                     探索页有条目可铺时出现，不看有没有在播歌曲。 */}
-                                {onOpenLattice && (opensExploreWall ? hasExploreWall : currentTrack) && (
+                                {onOpenLattice && (showExplore ? hasExploreWall : currentTrack) && (
                                     <button
-                                        onClick={() => onOpenLattice(opensExploreWall ? 'explore' : 'queue')}
+                                        onClick={() => onOpenLattice(showExplore ? 'explore' : 'queue')}
                                         data-testid="home-lattice-pill"
-                                        title={t(opensExploreWall ? 'home.latticeExplore' : 'home.lattice')}
-                                        aria-label={t(opensExploreWall ? 'home.latticeExplore' : 'home.lattice')}
+                                        title={t(showExplore ? 'home.latticeExplore' : 'home.lattice')}
+                                        aria-label={t(showExplore ? 'home.latticeExplore' : 'home.lattice')}
                                         className={`group relative inline-flex items-center justify-center px-3 py-1.5 rounded-full text-xs md:text-sm font-medium transition-colors duration-300 whitespace-nowrap ${navPillInactiveText}`}
                                     >
                                         <PanelsTopLeft size={14} className="relative z-10 shrink-0" />
@@ -465,7 +466,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                                             aria-hidden="true"
                                             className="relative z-10 max-w-0 overflow-hidden opacity-0 transition-all duration-300 ease-out group-hover:ml-1.5 group-hover:max-w-28 group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:max-w-28 group-focus-visible:opacity-100"
                                         >
-                                            {t(opensExploreWall ? 'home.latticeExplore' : 'home.latticeLabel')}
+                                            {t(showExplore ? 'home.latticeExplore' : 'home.latticeLabel')}
                                         </span>
                                     </button>
                                 )}
@@ -540,7 +541,17 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
 
             {/* Desktop Canvas Surface */}
             <div className="flex-1 min-h-0 flex flex-col items-center justify-center relative">
-                {isOnlineTab && activeAccountView === 'accountless' ? (
+                {showExplore ? (
+                    <ExploreSurface
+                        // Another platform or account starts from its own: how far a section was opened is not carried over.
+                        key={`${activeProviderId}:${activeUser?.id ?? ''}`}
+                        providerId={activeProviderId}
+                        accountId={String(activeUser?.id ?? '')}
+                        scope={`${activeUser?.id ?? ''}:${i18n.language}`}
+                        onPlaySong={(song, queue) => onPlaySong(song, queue, false)}
+                        onOpenCollection={collection => onOpenGridView?.(createOnlineGridViewCollection(collection, activeProviderId))}
+                    />
+                ) : isOnlineTab && activeAccountView === 'accountless' ? (
                     <OnlineProviderAccountlessPanel
                         providerLabel={activeProviderLabel}
                         isDaylight={isDaylight}
@@ -553,19 +564,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                 ) : isOnlineTab && activeAccountView === 'guest' ? (
                     // One button: it opens the sign-in window, where the platform is chosen.
                     <HomeLoginPanel account={account} />
-                ) : homeViewTab === 'explore' ? (
-                    online.canUseExplore && (
-                        <ExploreSurface
-                            // Another platform or account starts from its own: how far a section was opened is not carried over.
-                            key={`${activeProviderId}:${activeUser?.id ?? ''}`}
-                            providerId={activeProviderId}
-                            accountId={String(activeUser?.id ?? '')}
-                            scope={`${activeUser?.id ?? ''}:${i18n.language}`}
-                            onPlaySong={(song, queue) => onPlaySong(song, queue, false)}
-                            onOpenCollection={collection => onOpenGridView?.(createOnlineGridViewCollection(collection, activeProviderId))}
-                        />
-                    )
-                ) : showOnlineList ? (
+                ) : homeViewTab === 'explore' ? null : showOnlineList ? (
                     <DesktopGrid3DSurface
                         focusMemoryScope={JSON.stringify(['online', activeProviderId, activeUser?.id ?? null, homeViewTab])}
                         title={onlineList.title}
