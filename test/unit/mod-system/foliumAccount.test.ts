@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @builtin-sources
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,7 +38,7 @@ import { clientApiOptions } from './clientApiOptions';
 
 installFoliumHostAccount();
 
-const PROVIDER = 'netease';
+const PROVIDER = 'qq';
 const user = (id: number, nickname = 'listener'): ProviderUser => ({
     id,
     nickname,

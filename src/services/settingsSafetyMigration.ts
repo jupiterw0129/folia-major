@@ -1,9 +1,8 @@
 // src/services/settingsSafetyMigration.ts
-import { getStoredKeys, getStoredString, getStoredValue, LEGACY_PLAYER_LAYOUT_STORAGE_KEY, setStoredString } from '../stores/storagePrimitives';
+import { listStoredKeysStartingWith, getStoredString, readStoredKey, LEGACY_PLAYER_LAYOUT_STORAGE_KEY, setStoredString } from '../stores/storagePrimitives';
 // Keep user-owned visual/player preferences recoverable across releases. This runs before the
 // React bootstrap so a release can never overwrite the previous local settings without a snapshot.
 
-const BACKUP_PREFIX = 'folia_settings_backup_v1:';
 const LAST_BACKUP_VERSION_KEY = 'folia_settings_backup_last_version';
 const BACKUP_KEYS = [
     'visualizer_', 'background_', 'lyrics_', 'subtitle_', 'preferred_', 'player_', 'stage_',
@@ -14,7 +13,6 @@ const BACKUP_KEYS = [
 ];
 
 const isBackuppableKey = (key: string): boolean => {
-    if (key.startsWith(BACKUP_PREFIX)) return false;
     // Never copy provider sessions, tokens, cookies, or credentials into a second storage record.
     if (/(token|cookie|secret|password|credential|session|auth)/i.test(key)) return false;
     return BACKUP_KEYS.some(prefix => key === prefix || key.startsWith(prefix));
@@ -34,10 +32,10 @@ export const backupSettingsBeforeRelease = (): void => {
     if (!version) return;
 
     try {
-        const existingLayoutChoice = getStoredValue(LEGACY_PLAYER_LAYOUT_STORAGE_KEY);
+        const existingLayoutChoice = readStoredKey(LEGACY_PLAYER_LAYOUT_STORAGE_KEY);
         if (existingLayoutChoice === null) {
             let hasExistingSettings = false;
-            for (const key of getStoredKeys()) {
+            for (const key of listStoredKeysStartingWith(BACKUP_KEYS)) {
                 if (isBackuppableKey(key)) {
                     hasExistingSettings = true;
                     break;
@@ -48,13 +46,13 @@ export const backupSettingsBeforeRelease = (): void => {
         if (getStoredString(LAST_BACKUP_VERSION_KEY, '') === version) return;
 
         const values: Record<string, string> = {};
-        for (const key of getStoredKeys()) {
+        for (const key of listStoredKeysStartingWith(BACKUP_KEYS)) {
             if (!isBackuppableKey(key)) continue;
-            const value = getStoredValue(key);
+            const value = readStoredKey(key);
             if (value !== null) values[key] = value;
         }
 
-        setStoredString(`${BACKUP_PREFIX}${version}`, JSON.stringify({ version, savedAt: new Date().toISOString(), values }));
+        setStoredString(`folia_settings_backup_v1:${version}`, JSON.stringify({ version, savedAt: new Date().toISOString(), values }));
         setStoredString(LAST_BACKUP_VERSION_KEY, version);
     } catch {
         // Storage failures must never prevent the app from starting.

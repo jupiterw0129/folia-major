@@ -1,3 +1,5 @@
+import { ceruSources as sources } from '../shared/ceruSources';
+
 // Private Ceru resolver. Secrets remain server-side; audio streams directly from supported CDNs.
 export interface CeruEnv { CERU_API_KEY?: string; CERU_ACCESS_TOKEN?: string }
 const COOKIE = '__Host-folia-ceru';
@@ -6,7 +8,6 @@ const SESSION_RENEWAL_WINDOW = 30 * 24 * 60 * 60;
 const cookieHeader = (value: string, maxAge: number) => ({
     'set-cookie': `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`,
 });
-const sources: Record<string, string> = { netease: 'wy', qq: 'tx', kugou: 'kg' };
 const qualities: Record<string, string> = { standard: '128k', high: '320k', ultra: '320k', lossless: 'flac', hires: 'hires', master: 'master' };
 const qualityOrder = ['standard', 'high', 'lossless', 'hires', 'master'];
 const missingQuality = new Set([400, 404, 422]);

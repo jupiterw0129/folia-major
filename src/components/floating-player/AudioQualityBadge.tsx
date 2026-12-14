@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { audioQualityLabel } from '../../i18n/audioQuality';
-import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { currentAudioQualityForDisplay, usePlaybackStore } from '../../stores/usePlaybackStore';
 
 export function AudioQualityBadge() {
-    const quality = usePlaybackStore(state => state.currentAudioQuality);
+    const quality = usePlaybackStore(currentAudioQualityForDisplay);
     const { t } = useTranslation();
     if (!quality) return null;
     return (

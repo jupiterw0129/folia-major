@@ -1,6 +1,7 @@
 import type { SongResult } from '../types';
 import { notifyAudioCached, saveAudioBlob } from './audioCache';
 import { saveToCache } from './db';
+import { isCeruPlaybackRequired } from './onlineMusic/ceru/ceruClient';
 import { omni } from './onlineMusic/omni';
 import { hasProviderKeptSongAudio, keepProviderSongAudio, keepsOwnSongAudio } from './onlineMusic/providerRegistry';
 import { hasCachedSongAudio, hasCachedSongCover, saveSongAudioLevel } from './onlineMusic/resourceCache';
@@ -54,6 +55,8 @@ export const cachePlayedTrackAssets = async (
 ): Promise<PlayedTrackCacheResult> => {
     if (!song) return NOTHING_WRITTEN;
 
+    // A completed private stream is not a reusable download. Cover caching remains independent.
+    if (isCeruPlaybackRequired() && getPlaybackSourceRef(song).kind === 'online') src = null;
     const result: PlayedTrackCacheResult = { audio: false, cover: false };
 
     // The quality level `src` was fetched at, as noted when the URL was handed out - not the quality

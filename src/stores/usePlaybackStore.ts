@@ -4,10 +4,12 @@ import { PlayerState, type ActiveLocalLyricsSource, type LyricData, type Playbac
 import { createCoverUrlResolver } from '../components/app/playback/createCoverUrlResolver';
 import type { AutomixTransitionEnd } from '../services/automix/automixSession';
 import type { PlaybackRoute } from '../types/hifi';
+import { isOnlinePlaybackSong } from '../utils/appPlaybackGuards';
 import type { AudioQualityPreference } from '../types/onlineMusic';
 
 /** The now-playing picture, frozen for as long as a transition is running. */
 export interface TransitionDisplay {
+    audioQuality?: AudioQualityPreference | null;
     song: SongResult | null;
     lyrics: LyricData | null;
     /** Held with the song: the cover cache is repointed at the arriving track during the blend. */
@@ -148,7 +150,10 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
     transitionEnd: null,
     playbackRoute: 'web',
 
-    setCurrentSong: (next) => set({ currentSong: resolve(next, get().currentSong) }),
+    setCurrentSong: (next) => {
+        const currentSong = resolve(next, get().currentSong);
+        set(isOnlinePlaybackSong(currentSong) ? { currentSong } : { currentSong, currentAudioQuality: null });
+    },
     setAudioSrc: (next) => set({ audioSrc: resolve(next, get().audioSrc) }),
     setCurrentAudioQuality: (next) => set({ currentAudioQuality: resolve(next, get().currentAudioQuality) }),
     // Plain setter: the extension transform (Folium `lyrics.transform`) runs in the lyrics
@@ -169,9 +174,17 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
     setReplayGainAppliedDb: (next) => set({ replayGainAppliedDb: resolve(next, get().replayGainAppliedDb) }),
     setReplayGainEstimated: (next) => set({ replayGainEstimated: resolve(next, get().replayGainEstimated) }),
     setLyricTimelineOffsetMs: (next) => set({ lyricTimelineOffsetMs: resolve(next, get().lyricTimelineOffsetMs) }),
-    setTransitionDisplay: (next) => set({ transitionDisplay: resolve(next, get().transitionDisplay) }),
+    setTransitionDisplay: (next) => set(state => {
+        const display = resolve(next, state.transitionDisplay);
+        return { transitionDisplay: display && { audioQuality: state.currentAudioQuality, ...display } };
+    }),
     setPlaybackRoute: (next) => set({ playbackRoute: resolve(next, get().playbackRoute) }),
-    releaseTransitionDisplay: (end) => set({ transitionDisplay: null, transitionEnd: end }),
+    releaseTransitionDisplay: (end) => set(state => ({
+        transitionDisplay: null,
+        transitionEnd: end,
+        currentAudioQuality: end === 'cancelled' && state.transitionDisplay
+            ? state.transitionDisplay.audioQuality ?? null : state.currentAudioQuality,
+    })),
     replacePlayQueue: (queue, isFmMode) => set({ playQueue: queue, isFmMode }),
 }));
 
@@ -215,6 +228,10 @@ export const selectIsShowingTail = (state: PlaybackStoreState) => state.transiti
 
 export const selectDisplaySong = (state: PlaybackStoreState) => (
     state.transitionDisplay?.song ?? state.currentSong
+);
+
+export const currentAudioQualityForDisplay = (state: PlaybackStoreState) => (
+    state.transitionDisplay ? state.transitionDisplay.audioQuality ?? null : state.currentAudioQuality
 );
 
 export const selectDisplayLyrics = (state: PlaybackStoreState) => (

@@ -1,0 +1,33 @@
+// @vitest-environment jsdom
+// @builtin-sources
+import { describe, expect, it } from 'vitest';
+import { omni } from '@/services/onlineMusic/omni';
+import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import { EMPTY_PERSONAL_FM_CATALOG } from '@/services/onlineMusic/fmModes';
+
+// test/unit/onlineMusic/personalFmCatalogOwner.test.ts
+// Folium 2.0 member matrix §7 item 10: NetEase's FM modes and scenes are NetEase's own answer
+// (now in the external NetEase source mod), no longer omni's default for every platform; a platform with no
+// catalogue of its own has none.
+
+describe('the Personal FM catalogue and its owner', () => {
+    it('is empty for a platform without a catalogue of its own, where it used to be NetEase\'s', async () => {
+        expect(getOnlineMusicProvider('kugou')?.recommendations?.getPersonalFmCatalog).toBeUndefined();
+        await expect(omni.getPersonalFmCatalog('kugou')).resolves.toEqual(EMPTY_PERSONAL_FM_CATALOG);
+        // Such a platform declares no FM modes, so nothing showed its catalogue before either.
+        expect(omni.getProviderCapabilities('kugou').personalFmModes).toBeFalsy();
+    });
+
+    it('is empty, not an error, for a platform that is not registered (no platform at all)', async () => {
+        await expect(omni.getPersonalFmCatalog('not-registered-source')).resolves.toEqual(EMPTY_PERSONAL_FM_CATALOG);
+    });
+
+    // QQ's source mod answers its Personal FM with the default mode alone (it used to hand over the whole default
+    // table): QQ declares no FM modes, so nothing showed that table, and its own radio keeps modes of its own.
+    it('stays QQ\'s own answer for QQ: the default mode alone, with no FM modes declared', async () => {
+        const catalog = await omni.getPersonalFmCatalog('qq');
+        expect(catalog.modes.map(mode => mode.id)).toEqual(['DEFAULT']);
+        expect(catalog).toMatchObject({ scenes: [], categories: [] });
+        expect(omni.getProviderCapabilities('qq').personalFmModes).toBeFalsy();
+    });
+});

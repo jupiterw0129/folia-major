@@ -10,11 +10,13 @@ import * as graphics from './GraphicsPage';
 import * as home from './HomePage';
 import * as integration from './IntegrationPage';
 import * as interaction from './InteractionPage';
+import * as localLibrary from './LocalLibraryPage';
 import * as lyrics from './LyricsPage';
 import * as mods from './ModsPage';
 import * as playback from './PlaybackPage';
 import * as player from './PlayerPage';
 import * as remote from './RemotePage';
+import * as sources from './SourcesPage';
 import * as storage from './StoragePage';
 
 // src/components/modal/settings/pages/index.ts
@@ -31,6 +33,8 @@ const PAGE_MODULES: Record<SettingsSectionId, PageModule> = {
     home,
     playback,
     lyrics,
+    localLibrary,
+    sources,
     general,
     interaction,
     integration,

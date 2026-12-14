@@ -18,7 +18,7 @@ export default function PrivateSourceControl({ account, onBrowse }: { account: L
     const { t } = useTranslation();
     const [configured, setConfigured] = useState(false);
     const [authenticated, setAuthenticated] = useState(false);
-    const [sourceIds, setSourceIds] = useState<string[]>([]);
+    const [sourceIds, setSourceIds] = useState<string[] | null>(null);
     const { providers, activeProviderId } = useLibraryAccountProviders(account);
     const [switching, setSwitching] = useState(false);
     const [switchError, setSwitchError] = useState(false);
@@ -33,7 +33,7 @@ export default function PrivateSourceControl({ account, onBrowse }: { account: L
         let active = true;
         const refresh = () => {
             void omni.getPrivateSourceSession().then(session => {
-                if (active) { setConfigured(session.configured); setAuthenticated(session.authenticated); setSourceIds(session.providers); }
+                if (active) { setConfigured(session.configured); setAuthenticated(session.authenticated); setSourceIds(session.configured ? session.providers : null); }
             });
         };
         const unsubscribe = omni.subscribePrivateSourceSession(refresh);
@@ -70,6 +70,7 @@ export default function PrivateSourceControl({ account, onBrowse }: { account: L
             className={`inline-flex size-10 transition-opacity ${hidden ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'} items-center justify-center rounded-full border border-white/15 hover:border-white/30 bg-black/35 text-white/85 shadow-lg backdrop-blur-md hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}
             aria-label={t(authenticated ? 'privateSource.active' : 'privateSource.title')}
             title={t(authenticated ? 'privateSource.active' : 'privateSource.title')}
+            disabled={hidden}
             aria-hidden={hidden}
             tabIndex={hidden ? -1 : 0}>
             <KeyRound size={16} aria-hidden="true" />

@@ -20,6 +20,7 @@ export default function ReturnHomeButton() {
             className={`inline-flex size-10 transition-opacity ${hidden ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'} items-center justify-center rounded-full border border-white/15 bg-black/35 text-white/85 shadow-lg backdrop-blur-md hover:border-white/30 hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70`}
             aria-label={t('ui.backToHome')}
             title={t('ui.backToHome')}
+            disabled={hidden}
             aria-hidden={hidden}
             tabIndex={hidden ? -1 : 0}
         >

@@ -1,3 +1,4 @@
+// @builtin-sources
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveProviderAccountSnapshot } from '@/services/onlineMusic/providerAccountCache';
 import { omni, PLAYLIST_ADD_BATCH } from '@/services/onlineMusic/omni';
@@ -54,7 +55,7 @@ const provider = (id: string, search: OnlineMusicProvider['search']): OnlineMusi
 afterEach(() => {
     unregisterOnlineMusicProvider(providerId);
     unregisterOnlineMusicProvider(otherProviderId);
-    useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
+    useOnlineProviderAccountStore.getState().setActiveProviderId('qq');
     omni.invalidateActiveRequests();
 });
 
@@ -62,9 +63,15 @@ describe('omni routing', () => {
     it('falls back from a persisted provider missing in the current build', () => {
         useOnlineProviderAccountStore.getState().setActiveProviderId(missingProviderId);
 
-        expect(omni.getActiveProviderSummary()?.providerId).toBe('netease');
-        expect(omni.getActiveCapabilities()).toEqual(omni.getProviderCapabilities('netease'));
-        expect(useOnlineProviderAccountStore.getState().activeProviderId).toBe(missingProviderId);
+        // The first platform shown takes over (KuGou, in the built-in order).
+        expect(omni.getActiveProviderSummary()?.providerId).toBe('kugou');
+        expect(omni.getActiveCapabilities()).toEqual(omni.getProviderCapabilities('kugou'));
+        // Only in memory: the stored choice is kept, and is in effect again once its platform registers.
+        expect(useOnlineProviderAccountStore.getState().chosenProviderId).toBe(missingProviderId);
+        registerOnlineMusicProvider(provider(missingProviderId, { searchSongs: async () => ({ items: [], hasMore: false, nextOffset: 0 }) }));
+        expect(omni.getActiveProviderSummary()?.providerId).toBe(missingProviderId);
+        unregisterOnlineMusicProvider(missingProviderId);
+        expect(omni.getActiveProviderSummary()?.providerId).toBe('kugou');
     });
 
     it('marks a provider without auth as one that needs no account', () => {
@@ -72,7 +79,7 @@ describe('omni routing', () => {
         const summaries = omni.getProviderSummaries();
 
         expect(summaries.find(summary => summary.providerId === providerId)?.requiresAccount).toBe(false);
-        expect(summaries.find(summary => summary.providerId === 'netease')?.requiresAccount).toBe(true);
+        expect(summaries.find(summary => summary.providerId === 'qq')?.requiresAccount).toBe(true);
     });
 
     it('asks the provider for the catalogue of an extra radio, and gives null where it has none', async () => {

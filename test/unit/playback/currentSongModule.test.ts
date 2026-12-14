@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { askForSong, askedSongKeyRef, dropPlaysInFlight, makeSongCurrent, playsDroppedSoFar, replaceShownSong, showSong, startPlay, startRestore, withdrawAsk } from '@/components/app/playback/currentSong';
-import { setCurrentSong, usePlaybackStore } from '@/stores/usePlaybackStore';
+import { askForSong, askedSongKeyRef, dropPlaysInFlight, makeSongCurrent, playsDroppedSoFar, replaceShownSong, showSong, startPlay, startOfAskedSong, startRestore, withdrawAsk } from '@/components/app/playback/currentSong';
+import { currentAudioQualityForDisplay, setCurrentSong, usePlaybackStore } from '@/stores/usePlaybackStore';
 import type { SongResult } from '@/types';
 
 // test/unit/playback/currentSongModule.test.ts
@@ -25,6 +25,25 @@ beforeEach(() => {
 });
 
 describe('the current song module', () => {
+    it.each(['cancelled', 'handedOver'] as const)('keeps the quality with the audible deck when a blend is %s', end => {
+        const player = usePlaybackStore.getState();
+        makeSongCurrent(songA);
+        player.setCurrentAudioQuality('lossless');
+        player.setTransitionDisplay({ song: songA, lyrics: null, coverUrl: null, duration: 1 });
+        makeSongCurrent(songB);
+        player.setCurrentAudioQuality('high');
+        expect(currentAudioQualityForDisplay(usePlaybackStore.getState())).toBe('lossless');
+        player.releaseTransitionDisplay(end);
+        expect(currentAudioQualityForDisplay(usePlaybackStore.getState())).toBe(end === 'cancelled' ? 'lossless' : 'high');
+    });
+
+    it.each(['local', 'navidrome'] as const)('clears the previous online quality for a %s song', kind => {
+        makeSongCurrent(songA);
+        usePlaybackStore.getState().setCurrentAudioQuality('master');
+        makeSongCurrent({ ...songB, sourceRef: { kind, mediaId: '2' } });
+        expect(usePlaybackStore.getState().currentAudioQuality).toBeNull();
+    });
+
     it('makeSongCurrent writes the key, made from the song, and then the store', () => {
         const keyAtStoreWrite: Array<string | null> = [];
         const stop = usePlaybackStore.subscribe(() => keyAtStoreWrite.push(askedSongKeyRef.current));
@@ -143,14 +162,33 @@ describe('the current song module', () => {
         makeSongCurrent(songA);
         askForSong(songB);
 
-        withdrawAsk(songB);
+        withdrawAsk(songB, startOfAskedSong());
         expect([shown(), askedSongKeyRef.current]).toEqual([songA, keyA]);
 
         // B asked, then A was asked for again by another play: B's withdrawal changes nothing.
         makeSongCurrent(null);
         askForSong(songB);
+        const startOfB = startOfAskedSong();
         askForSong(songA);
-        withdrawAsk(songB);
+        withdrawAsk(songB, startOfB);
+        expect([shown(), askedSongKeyRef.current]).toEqual([null, keyA]);
+    });
+
+    it('a withdrawn ask leaves a newer ask for the same song alone', () => {
+        makeSongCurrent(songA);
+        askForSong(songB);
+        const first = startOfAskedSong();
+        askForSong(songB);
+
+        withdrawAsk(songB, first);
+        expect(askedSongKeyRef.current).toBe(keyB);
+    });
+
+    it('replaceShownSong leaves the key with a newer ask for the song that is shown', () => {
+        makeSongCurrent(songA);
+        askForSong(songA);
+
+        replaceShownSong(songA, null);
         expect([shown(), askedSongKeyRef.current]).toEqual([null, keyA]);
     });
 

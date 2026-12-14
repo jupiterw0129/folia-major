@@ -1,6 +1,6 @@
 # JupiterW 音乐站个性化契约与升级清单
 
-适用：`music.jupiterw.com`，基于 Folia v0.7.29 的个人部署。核对日期：2026-11-23。
+适用：`music.jupiterw.com`，基于 Folia 的个人部署。
 这份文件记录**源码中的定制行为**，不是浏览器配置备份。禁止把口令、Cookie、插件密钥写入文档或补丁。
 
 ## 必须保留的行为
@@ -29,9 +29,13 @@
 7. 相关单测：`npm run test:unit -- test/unit/ceru test/unit/settings/audioQualityMigration.test.ts test/unit/search/searchSources.test.ts test/unit/library/core/homeSources.test.ts test/unit/onlineMusic/omniAudioFailure.test.ts`。新行为按仓库 workflow 审查。
 8. 用 `npm run deploy:cloudflare` 发布，不能漏掉构建期 API 配置或 `VITE_CERU_ONLY`。核验线上资源与授权边界，再记录版本与回滚 ID。
 
+## Web 音源升级
+
+网易云网页适配保留自上游删除前的 `136fd48c9^`，放在 `webSources/netease/`，不加入桌面端。由 `dev/sources/webSourcePlugin.mjs` 在个人部署设置网易 API 后注册。内置公开曲库不需要平台注册或会话；母带由 Ceru 解析，不向 Folium 平台请求。
+
 ## 工作树提示
 
-目前仍有多项以往定制未提交，包括新源码/测试。文档不会替代 Git 备份；更新前应把这些改动纳入可恢复版本。未经用户要求不自动提交或推送。
+文档不会替代 Git 备份；更新前应把已有定制和未跟踪源码、测试纳入可恢复版本。未经用户要求不自动提交或推送。
 
 ## 本次修复与归档（2026-11-23）
 

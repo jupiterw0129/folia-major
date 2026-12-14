@@ -411,7 +411,7 @@ export type LibraryAccountAuthPort = {
     hasSetup(providerId: OnlineProviderId): boolean;
     getSetup(providerId: OnlineProviderId): Promise<ProviderSetupView | null>;
     runSetupAction(providerId: OnlineProviderId, stepId: string, actionId: string, value?: string): Promise<ProviderSetupView>;
-    /** 此刻还在计时的登录请求不再计时（services/onlineMusic/login/loginRequestLimit）；停下一次登录时调。 */
+    /** 此刻还在计时的登录请求不再计时（packages/folium-source-kit 的 loginRequestLimit）；停下一次登录时调。 */
     dropRequestLimits(): void;
 };
 
@@ -425,6 +425,11 @@ export type LibraryAccountStorePort = {
     getProviderLabel(providerId: OnlineProviderId): string;
     /** store 里存的当前平台（未经回落）。 */
     getStoredActiveProviderId(): OnlineProviderId;
+    /**
+     * 用的人自己选的平台（存储里的那个，'' 表示还没选过）。它不在时生效的是回落的平台；没有这一项的端口按
+     * getStoredActiveProviderId 处理。
+     */
+    getChosenProviderId?(): OnlineProviderId;
     setActiveProviderId(providerId: OnlineProviderId): void;
     /** 写新的当前平台之前作废上一个平台的在途请求（omni.invalidateActiveRequests）。 */
     invalidateActiveRequests(): void;
@@ -528,7 +533,7 @@ export type LibraryAccountActionId =
     | 'account-login-diagnostics'
     | 'account-backend-restart';
 
-/** 渲染 account surface 的那套 suite 声明的动作（与 suite.ts 的 LibraryDeclaredActions 同形，动作是账户的）。 */
+/** 渲染 account surface 的那套 suite 声明的动作（与 suite.contract.ts 的 LibraryDeclaredActions 同形，动作是账户的）。 */
 export type LibraryAccountDeclaredActions = {
     readonly actions: readonly LibraryAccountActionId[];
     readonly extraActions: readonly string[];
